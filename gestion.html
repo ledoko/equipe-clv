@@ -861,43 +861,21 @@ const XLSX_TYPE="application/vnd.openxmlformats-officedocument.spreadsheetml.she
 function telechargerBlob(blob,nom){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nom;document.body.appendChild(a);a.click();a.remove()}
 async function ficheHoraireBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
   try{const f=await ficheHoraireXlsx(mois);telechargerBlob(new Blob([f.buf],{type:XLSX_TYPE}),f.nom);toast("Fiche horaire téléchargée")}catch(e){toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
-// Mail à Valérie (Proxima), rien n'est envoyé : le serveur dépose le brouillon, fiche jointe, dans les Brouillons
-// de la boîte IMAP (eM Client le montre dans Brouillons). Tant que la boîte n'est pas reliée (IMAP_USER / IMAP_PASS),
-// sur l'ordinateur : la fiche va dans Téléchargements et un nouveau mail s'ouvre dans eM Client (mailto + attach=).
+// Mail à Valérie (Proxima), rien n'est envoyé : un nouveau mail s'ouvre dans eM Client (lien mailto, donc avec la
+// signature de David), sans pièce jointe ; la fiche est téléchargée en même temps et se glisse depuis les
+// téléchargements de Chrome dans le mail (une page web ne peut pas mettre un fichier dans le presse-papiers).
 const PROXIMA={nom:"Valérie",mail:"social@proxima.nc"};
-const FH_DOS_DEF="C:\\Users\\david\\Downloads",FH_LS="clv-fiches-chemin";
-function fhIdb(mode,f){return new Promise((ok,ko)=>{const o=indexedDB.open("clv-fiches",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>ko(o.error);
-  o.onsuccess=()=>{const tx=o.result.transaction("h",mode),r=f(tx.objectStore("h"));tx.oncomplete=()=>ok(r&&r.result);tx.onerror=()=>ko(tx.error)}})}
-async function fhDossier(){ // dossier où ranger la fiche (droit d'écriture demandé tout de suite, pendant le clic)
-  let h=null;try{h=await fhIdb("readonly",s=>s.get("dossier"))}catch(e){}
-  if(h&&(await h.queryPermission({mode:"readwrite"}))!=="granted"&&(await h.requestPermission({mode:"readwrite"}))!=="granted")h=null;
-  if(!h){toast("Choisis le dossier Téléchargements (une seule fois)");h=await window.showDirectoryPicker({id:"fiches-clv",mode:"readwrite",startIn:"downloads"});
-    try{await fhIdb("readwrite",s=>s.put(h,"dossier"))}catch(e){}
-    let ch=/^(downloads|téléchargements)$/i.test(h.name)?FH_DOS_DEF:"";
-    if(!ch)ch=(prompt(`Chemin complet du dossier « ${h.name} » (pour que eM Client trouve la fiche) :`,`C:\\Users\\david\\${h.name}`)||"").trim();
-    if(!ch)throw new Error("Chemin du dossier manquant");
-    try{localStorage.setItem(FH_LS,ch)}catch(e){}}
-  let ch=FH_DOS_DEF;try{ch=localStorage.getItem(FH_LS)||FH_DOS_DEF}catch(e){}
-  return {h,ch:ch.replace(/[\\/]+$/,"")};
-}
 async function mailValerieBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
   try{
     const f=await ficheHoraireXlsx(mois),mm=`${mois.slice(5,7)}/${mois.slice(2,4)}`;
     const sujet=`Sunshine Coffee - Fiche Horaire du ${mm}`;
-    const corps=`Bonjour ${PROXIMA.nom},\n\nTu trouveras ci-joint la fiche horaire du ${mm}.\n\nTrès belle journée à toi,\n\nCordialement,\n\nDavid Gosselin`;
-    // 1) brouillon déposé par le serveur dans les Brouillons de la boîte (eM Client le montre tout seul)
-    const u=new Uint8Array(f.buf);let s="";for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
-    try{const r=await call("mailBrouillon",{nom:f.nom,b64:btoa(s),sujet,corps});
-      toast(`Brouillon prêt dans eM Client (${r.boite}, ${r.dossier}), fiche jointe : relis et envoie`);return}
-    catch(e){if(!/IMAP manquant/.test(e.message)||matchMedia("(pointer:coarse)").matches||!window.showDirectoryPicker||!window.indexedDB)throw e}
-    // 2) boîte pas encore reliée, sur l'ordinateur : nouveau mail ouvert dans eM Client, fiche jointe (le fermer = brouillon)
-    const dos=await fhDossier();
-    const w=await (await dos.h.getFileHandle(f.nom,{create:true})).createWritable();await w.write(new Blob([f.buf],{type:XLSX_TYPE}));await w.close();
+    const corps=`Bonjour ${PROXIMA.nom},\n\nTu trouveras ci-joint la fiche horaire du ${mm}.\n\nTrès belle journée à toi,\n\n`; // la signature d'eM Client suit
+    telechargerBlob(new Blob([f.buf],{type:XLSX_TYPE}),f.nom);
     const q=x=>encodeURIComponent(x).replace(/%0A/g,"%0D%0A");
-    const a=document.createElement("a");a.href=`mailto:${PROXIMA.mail}?subject=${q(sujet)}&body=${q(corps)}&attach=${q(dos.ch+"\\"+f.nom)}`;
-    document.body.appendChild(a);a.click();a.remove();
-    toast("Boîte mail pas encore reliée : le mail s'ouvre dans eM Client, fiche jointe (ferme-le pour le garder en brouillon)");
-  }catch(e){if(e&&e.name==="SecurityError")toast("Clique encore une fois sur « Mail pour Valérie »",true);else if(e&&e.name!=="AbortError")toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
+    const a=document.createElement("a");a.href=`mailto:${PROXIMA.mail}?subject=${q(sujet)}&body=${q(corps)}`;
+    setTimeout(()=>{document.body.appendChild(a);a.click();a.remove()},400);
+    toast(`Mail ouvert dans eM Client. Glisse « ${f.nom} » depuis les téléchargements de Chrome (en haut à droite) dans le mail`);
+  }catch(e){toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
 
 async function pRapports(){
   const today=S.now.date;
@@ -933,7 +911,7 @@ async function pRapports(){
     <tbody>${L.map(l=>`<tr><td><b>${esc(l.nom)}</b></td><td>${dec(l.minMois)}</td><td>${l.jours}</td><td><b>${dec(l.hs25)}</b></td><td><b>${dec(l.hs50)}</b></td><td>${dec(l.comp)}</td><td class="small">${esc(reposTxt(l.repos))}</td>
       <td class="small">${[l.prevus.length?l.prevus.length+" j sans pointage":"",l.incomplets.length?l.incomplets.length+" départ(s) manquant(s)":"",l.ecarts&&l.ecarts.length?l.ecarts.length+" j noté(s) en décalé":""].filter(Boolean).map(x=>`<span class="pill warn">${x}</span>`).join(" ")||`<span class="pill ok">OK</span>`}</td>
       ${l.semaines.map(s=>`<td class="small">${dur(s.min)}${s.hs25||s.hs50?`<br><span class="muted">+${dec(s.hs25+s.hs50)} HS</span>`:""}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="8" class="muted">Aucune heure ce mois-ci.</td></tr>`}</tbody></table>
-    <p class="muted small">Heures en décimal (7,50 = 7 h 30), pauses non payées déduites. HS par semaine (lundi → dimanche) au-delà de 39 h : +25 % jusqu'à 47 h, +50 % au-delà ; une semaine compte dans le mois de son dimanche. « Mail pour Valérie » prépare le mail à social@proxima.nc avec la fiche jointe, sans l'envoyer : tu relis et tu envoies.</p></div>`;
+    <p class="muted small">Heures en décimal (7,50 = 7 h 30), pauses non payées déduites. HS par semaine (lundi → dimanche) au-delà de 39 h : +25 % jusqu'à 47 h, +50 % au-delà ; une semaine compte dans le mois de son dimanche. « Mail pour Valérie » ouvre le mail à social@proxima.nc dans eM Client (avec ta signature) et télécharge la fiche : glisse-la depuis les téléchargements de Chrome dans le mail, relis et envoie.</p></div>`;
     const lignes=[["Salarié","Heures travaillées","Jours travaillés","HS 25 %","HS 50 %","Heures complémentaires","Repos / absences","Jours sans pointage"],...L.map(l=>[l.nom,dec(l.minMois),l.jours,dec(l.hs25),dec(l.hs50),dec(l.comp),reposTxt(l.repos),l.prevus.length])];
     $("#mp").onclick=()=>{R.mois=shiftMois(R.mois,-1);pRapports()};$("#mn").onclick=()=>{R.mois=shiftMois(R.mois,1);pRapports()};
     $("#fh").onclick=e=>ficheHoraireBouton(e.currentTarget,R.mois);
