@@ -169,6 +169,7 @@ function flush(){const lot=file;file=[];
 }
 function call(a,d){
   if(a==="login")return send({action:a,data:d});
+  if(a==="mailBrouillon")return send({action:a,token,data:d}).catch(e=>{if(e.message==="SESSION"){logout();throw new Error("Reconnecte-toi")}throw e});
   return new Promise((ok,ko)=>{file.push({a,d:d||{},ok,ko});if(file.length===1)setTimeout(flush,0)}).catch(e=>{if(e.message==="SESSION"){logout();throw new Error("Reconnecte-toi")}throw e});
 }
 function autoH(root){(root||document).querySelectorAll('textarea[data-auto]').forEach(t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'})}
@@ -826,6 +827,79 @@ const R={onglet:"jour",date:null,mois:null};
 const moisLabel=m=>new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1,1)).toLocaleDateString("fr-FR",{month:"long",year:"numeric",timeZone:"UTC"});
 const shiftMois=(m,k)=>{const d=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1+k,1));return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)};
 const dec=m=>(m/60).toFixed(2).replace(".",",");
+// ---------- fiche horaire du mois, même présentation que l'export Agendrix (pour le comptable) ----------
+async function ficheHoraireXlsx(mois){
+  const r=await call("ficheHoraire",{mois});
+  if(!r.employes.length)throw new Error("Aucune heure ce mois-ci");
+  if(!window.ExcelJS)await new Promise((ok,ko)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";s.onload=ok;s.onerror=()=>ko(new Error("Impossible de préparer le fichier Excel (connexion ?)"));document.head.appendChild(s)});
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(r.entreprise.slice(0,31));
+  [19.5,15,20,20,14,14,15,15,15,15,20].forEach((w,i)=>ws.getColumn(i+1).width=w);
+  const V=(sz,b)=>({name:"Verdana",size:sz,bold:!!b}),FOND={type:"pattern",pattern:"solid",fgColor:{argb:"FFDAE7E7"}};
+  const dt=s=>{const[a,b]=s.split(" "),[y,m,d]=a.split("-").map(Number),[hh,mm]=b.split(":").map(Number);return new Date(Date.UTC(y,m-1,d,hh,mm))};
+  let n=0;const ligne=v=>{n++;const row=ws.getRow(n);v.forEach((x,i)=>row.getCell(i+1).value=x);return row};
+  [["Date",r.du+" à "+r.au],["Org.",r.entreprise],["Succursales",r.entreprise],["Positions","Toutes les positions"]].forEach(([a,b])=>{
+    const row=ligne([a,b]);row.getCell(1).font=V(11,true);row.getCell(2).font=V(11);ws.mergeCells(n,2,n,5)});
+  ligne([""]);ws.mergeCells(n,1,n,5);
+  const ENT=["Type","Type de congé","Début","Fin","Pause non payée (h)","Pause payée (h)","Succursale","Position","Sous-position","Total (h)","Note"];
+  r.employes.forEach(e=>{
+    let row=ligne([e.nom]);ws.mergeCells(n,1,n,11);row.getCell(1).font=V(10,true);row.getCell(1).fill=FOND;row.getCell(1).alignment={horizontal:"left"};
+    row=ligne(ENT);ENT.forEach((_,i)=>{const c=row.getCell(i+1);c.font=V(10,true);c.fill=FOND;c.alignment={horizontal:"left"}});
+    e.lignes.forEach(l=>{
+      row=ligne([l.type,l.conge,dt(l.debut),dt(l.fin),l.pause,"",r.entreprise,l.position,"",l.total,l.note]);
+      for(let i=1;i<=11;i++)row.getCell(i).font=V(9,i===3||i===4);
+      [3,4].forEach(i=>row.getCell(i).numFmt="yyyy-mm-dd hh:mm");
+      [5,6,10].forEach(i=>{row.getCell(i).numFmt="0.00";row.getCell(i).alignment={horizontal:"right"}});
+    });
+    row=ligne(["Total ("+e.lignes.length+")","","","","","","","","",e.total,""]);
+    for(let i=1;i<=11;i++){const c=row.getCell(i);c.font=V(10,true);c.fill=FOND;c.alignment={horizontal:"right"}}
+    row.getCell(10).numFmt="0.00";
+  });
+  const buf=await wb.xlsx.writeBuffer();
+  return {buf,nom:`${mois.slice(5,7)}${mois.slice(2,4)} - Fiche Horaire CLV.xlsx`,entreprise:r.entreprise};
+}
+const XLSX_TYPE="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+function telechargerBlob(blob,nom){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nom;document.body.appendChild(a);a.click();a.remove()}
+async function ficheHoraireBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
+  try{const f=await ficheHoraireXlsx(mois);telechargerBlob(new Blob([f.buf],{type:XLSX_TYPE}),f.nom);toast("Fiche horaire téléchargée")}catch(e){toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
+// Mail à Valérie (Proxima), rien n'est envoyé :
+// - ordinateur : la fiche est enregistrée dans un dossier choisi une fois (Téléchargements), puis un nouveau mail s'ouvre
+//   dans eM Client avec la fiche jointe (lien mailto + attach=, compris par eM Client) ;
+// - téléphone / tablette : le serveur dépose le brouillon, fiche jointe, dans les Brouillons de dg@lavictoria.nc.
+const PROXIMA={nom:"Valérie",mail:"social@proxima.nc"};
+const FH_DOS_DEF="C:\\Users\\david\\Downloads",FH_LS="clv-fiches-chemin";
+function fhIdb(mode,f){return new Promise((ok,ko)=>{const o=indexedDB.open("clv-fiches",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>ko(o.error);
+  o.onsuccess=()=>{const tx=o.result.transaction("h",mode),r=f(tx.objectStore("h"));tx.oncomplete=()=>ok(r&&r.result);tx.onerror=()=>ko(tx.error)}})}
+async function fhDossier(){ // dossier où ranger la fiche (droit d'écriture demandé tout de suite, pendant le clic)
+  let h=null;try{h=await fhIdb("readonly",s=>s.get("dossier"))}catch(e){}
+  if(h&&(await h.queryPermission({mode:"readwrite"}))!=="granted"&&(await h.requestPermission({mode:"readwrite"}))!=="granted")h=null;
+  if(!h){toast("Choisis le dossier Téléchargements (une seule fois)");h=await window.showDirectoryPicker({id:"fiches-clv",mode:"readwrite",startIn:"downloads"});
+    try{await fhIdb("readwrite",s=>s.put(h,"dossier"))}catch(e){}
+    let ch=/^(downloads|téléchargements)$/i.test(h.name)?FH_DOS_DEF:"";
+    if(!ch)ch=(prompt(`Chemin complet du dossier « ${h.name} » (pour que eM Client trouve la fiche) :`,`C:\\Users\\david\\${h.name}`)||"").trim();
+    if(!ch)throw new Error("Chemin du dossier manquant");
+    try{localStorage.setItem(FH_LS,ch)}catch(e){}}
+  let ch=FH_DOS_DEF;try{ch=localStorage.getItem(FH_LS)||FH_DOS_DEF}catch(e){}
+  return {h,ch:ch.replace(/[\\/]+$/,"")};
+}
+async function mailValerieBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
+  try{
+    const pc=!matchMedia("(pointer:coarse)").matches&&window.showDirectoryPicker&&window.indexedDB;
+    const dos=pc?await fhDossier():null;
+    const f=await ficheHoraireXlsx(mois),mm=`${mois.slice(5,7)}/${mois.slice(2,4)}`;
+    const sujet=`Sunshine Coffee - Fiche Horaire du ${mm}`;
+    const corps=`Bonjour ${PROXIMA.nom},\n\nTu trouveras ci-joint la fiche horaire du ${mm}.\n\nTrès belle journée à toi,\n\nCordialement,\n\nDavid Gosselin`;
+    if(dos){
+      const w=await (await dos.h.getFileHandle(f.nom,{create:true})).createWritable();await w.write(new Blob([f.buf],{type:XLSX_TYPE}));await w.close();
+      const q=s=>encodeURIComponent(s).replace(/%0A/g,"%0D%0A");
+      const a=document.createElement("a");a.href=`mailto:${PROXIMA.mail}?subject=${q(sujet)}&body=${q(corps)}&attach=${q(dos.ch+"\\"+f.nom)}`;
+      document.body.appendChild(a);a.click();a.remove();
+      toast("Le mail s'ouvre dans eM Client, fiche jointe : relis et envoie");return;
+    }
+    const u=new Uint8Array(f.buf);let s="";for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
+    const r=await call("mailBrouillon",{nom:f.nom,b64:btoa(s),sujet,corps});
+    toast(`Brouillon prêt dans ${r.boite} (${r.dossier}), fiche jointe : relis et envoie depuis eM Client`);
+  }catch(e){if(e&&e.name!=="AbortError")toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
+
 async function pRapports(){
   const today=S.now.date;
   if(!R.date)R.date=today;
@@ -854,15 +928,17 @@ async function pRapports(){
     const r=await call("rapport",{mois:R.mois});const L=r.lignes;
     const reposTxt=o=>Object.keys(o).map(k=>o[k]+" j "+k.toLowerCase()).join(", ")||"—";
     $("#main").innerHTML=`<div class="top"><h1 class="grow">Rapports</h1>${tabs}</div>
-    <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="mp">‹</button><h2 style="min-width:200px;text-align:center;text-transform:capitalize">${moisLabel(R.mois)}</h2><button class="btn ghost" id="mn">›</button><span class="grow"></span><button class="btn ghost" id="cp">Copier</button><button class="btn" id="csv">Télécharger (Excel)</button></div>
+    <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="mp">‹</button><h2 style="min-width:200px;text-align:center;text-transform:capitalize">${moisLabel(R.mois)}</h2><button class="btn ghost" id="mn">›</button><span class="grow"></span><button class="btn" id="fh">📄 Fiche horaire (Excel)</button><button class="btn" id="mv">✉️ Mail pour Valérie</button><button class="btn ghost" id="cp">Copier</button><button class="btn" id="csv">Télécharger (Excel)</button></div>
     <div class="card"><div class="small muted" style="margin-bottom:8px">${esc(r.entreprise==="CLV"?"SUNSHINE COFFEE (Café La Victoria)":r.entreprise)} · base mensuelle ${r.base},00 h · généré le ${r.genereLe.slice(8,10)}/${r.genereLe.slice(5,7)} à ${r.genereLe.slice(11,16)}</div>
     <table class="t"><thead><tr><th>Salarié</th><th>Heures</th><th>Jours</th><th>HS 25 %</th><th>HS 50 %</th><th>H. compl.</th><th>Repos / absences</th><th>À vérifier</th>${r.semaines.map(l=>`<th>Sem. ${l.slice(8,10)}/${l.slice(5,7)}</th>`).join("")}</tr></thead>
     <tbody>${L.map(l=>`<tr><td><b>${esc(l.nom)}</b></td><td>${dec(l.minMois)}</td><td>${l.jours}</td><td><b>${dec(l.hs25)}</b></td><td><b>${dec(l.hs50)}</b></td><td>${dec(l.comp)}</td><td class="small">${esc(reposTxt(l.repos))}</td>
       <td class="small">${[l.prevus.length?l.prevus.length+" j sans pointage":"",l.incomplets.length?l.incomplets.length+" départ(s) manquant(s)":"",l.ecarts&&l.ecarts.length?l.ecarts.length+" j noté(s) en décalé":""].filter(Boolean).map(x=>`<span class="pill warn">${x}</span>`).join(" ")||`<span class="pill ok">OK</span>`}</td>
       ${l.semaines.map(s=>`<td class="small">${dur(s.min)}${s.hs25||s.hs50?`<br><span class="muted">+${dec(s.hs25+s.hs50)} HS</span>`:""}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="8" class="muted">Aucune heure ce mois-ci.</td></tr>`}</tbody></table>
-    <p class="muted small">Heures en décimal (7,50 = 7 h 30), pauses non payées déduites. HS par semaine (lundi → dimanche) au-delà de 39 h : +25 % jusqu'à 47 h, +50 % au-delà ; une semaine compte dans le mois de son dimanche. Le mail à social@proxima.nc reste à envoyer par toi.</p></div>`;
+    <p class="muted small">Heures en décimal (7,50 = 7 h 30), pauses non payées déduites. HS par semaine (lundi → dimanche) au-delà de 39 h : +25 % jusqu'à 47 h, +50 % au-delà ; une semaine compte dans le mois de son dimanche. « Mail pour Valérie » prépare le mail à social@proxima.nc avec la fiche jointe, sans l'envoyer : tu relis et tu envoies.</p></div>`;
     const lignes=[["Salarié","Heures travaillées","Jours travaillés","HS 25 %","HS 50 %","Heures complémentaires","Repos / absences","Jours sans pointage"],...L.map(l=>[l.nom,dec(l.minMois),l.jours,dec(l.hs25),dec(l.hs50),dec(l.comp),reposTxt(l.repos),l.prevus.length])];
     $("#mp").onclick=()=>{R.mois=shiftMois(R.mois,-1);pRapports()};$("#mn").onclick=()=>{R.mois=shiftMois(R.mois,1);pRapports()};
+    $("#fh").onclick=e=>ficheHoraireBouton(e.currentTarget,R.mois);
+    $("#mv").onclick=e=>mailValerieBouton(e.currentTarget,R.mois);
     $("#csv").onclick=()=>telecharger(`Heures ${r.entreprise} ${R.mois}.csv`,[["Rapport heures "+moisLabel(R.mois)+" — base "+r.base+" h"],[],...lignes]);
     $("#cp").onclick=async()=>{try{await navigator.clipboard.writeText(lignes.map(x=>x.join("\t")).join("\n"));toast("Copié : colle-le dans Excel ou un mail")}catch(e){toast("Copie impossible",true)}};
   }
