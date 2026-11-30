@@ -861,10 +861,9 @@ const XLSX_TYPE="application/vnd.openxmlformats-officedocument.spreadsheetml.she
 function telechargerBlob(blob,nom){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nom;document.body.appendChild(a);a.click();a.remove()}
 async function ficheHoraireBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
   try{const f=await ficheHoraireXlsx(mois);telechargerBlob(new Blob([f.buf],{type:XLSX_TYPE}),f.nom);toast("Fiche horaire téléchargée")}catch(e){toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
-// Mail à Valérie (Proxima), rien n'est envoyé :
-// - ordinateur : la fiche est enregistrée dans un dossier choisi une fois (Téléchargements), puis un nouveau mail s'ouvre
-//   dans eM Client avec la fiche jointe (lien mailto + attach=, compris par eM Client) ;
-// - téléphone / tablette : le serveur dépose le brouillon, fiche jointe, dans les Brouillons de dg@lavictoria.nc.
+// Mail à Valérie (Proxima), rien n'est envoyé : le serveur dépose le brouillon, fiche jointe, dans les Brouillons
+// de la boîte IMAP (eM Client le montre dans Brouillons). Tant que la boîte n'est pas reliée (IMAP_USER / IMAP_PASS),
+// sur l'ordinateur : la fiche va dans Téléchargements et un nouveau mail s'ouvre dans eM Client (mailto + attach=).
 const PROXIMA={nom:"Valérie",mail:"social@proxima.nc"};
 const FH_DOS_DEF="C:\\Users\\david\\Downloads",FH_LS="clv-fiches-chemin";
 function fhIdb(mode,f){return new Promise((ok,ko)=>{const o=indexedDB.open("clv-fiches",1);o.onupgradeneeded=()=>o.result.createObjectStore("h");o.onerror=()=>ko(o.error);
@@ -883,22 +882,22 @@ async function fhDossier(){ // dossier où ranger la fiche (droit d'écriture de
 }
 async function mailValerieBouton(b,mois){b.disabled=true;const t=b.textContent;b.textContent="Préparation…";
   try{
-    const pc=!matchMedia("(pointer:coarse)").matches&&window.showDirectoryPicker&&window.indexedDB;
-    const dos=pc?await fhDossier():null;
     const f=await ficheHoraireXlsx(mois),mm=`${mois.slice(5,7)}/${mois.slice(2,4)}`;
     const sujet=`Sunshine Coffee - Fiche Horaire du ${mm}`;
     const corps=`Bonjour ${PROXIMA.nom},\n\nTu trouveras ci-joint la fiche horaire du ${mm}.\n\nTrès belle journée à toi,\n\nCordialement,\n\nDavid Gosselin`;
-    if(dos){
-      const w=await (await dos.h.getFileHandle(f.nom,{create:true})).createWritable();await w.write(new Blob([f.buf],{type:XLSX_TYPE}));await w.close();
-      const q=s=>encodeURIComponent(s).replace(/%0A/g,"%0D%0A");
-      const a=document.createElement("a");a.href=`mailto:${PROXIMA.mail}?subject=${q(sujet)}&body=${q(corps)}&attach=${q(dos.ch+"\\"+f.nom)}`;
-      document.body.appendChild(a);a.click();a.remove();
-      toast("Le mail s'ouvre dans eM Client, fiche jointe : relis et envoie");return;
-    }
+    // 1) brouillon déposé par le serveur dans les Brouillons de la boîte (eM Client le montre tout seul)
     const u=new Uint8Array(f.buf);let s="";for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
-    const r=await call("mailBrouillon",{nom:f.nom,b64:btoa(s),sujet,corps});
-    toast(`Brouillon prêt dans ${r.boite} (${r.dossier}), fiche jointe : relis et envoie depuis eM Client`);
-  }catch(e){if(e&&e.name!=="AbortError")toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
+    try{const r=await call("mailBrouillon",{nom:f.nom,b64:btoa(s),sujet,corps});
+      toast(`Brouillon prêt dans eM Client (${r.boite}, ${r.dossier}), fiche jointe : relis et envoie`);return}
+    catch(e){if(!/IMAP manquant/.test(e.message)||matchMedia("(pointer:coarse)").matches||!window.showDirectoryPicker||!window.indexedDB)throw e}
+    // 2) boîte pas encore reliée, sur l'ordinateur : nouveau mail ouvert dans eM Client, fiche jointe (le fermer = brouillon)
+    const dos=await fhDossier();
+    const w=await (await dos.h.getFileHandle(f.nom,{create:true})).createWritable();await w.write(new Blob([f.buf],{type:XLSX_TYPE}));await w.close();
+    const q=x=>encodeURIComponent(x).replace(/%0A/g,"%0D%0A");
+    const a=document.createElement("a");a.href=`mailto:${PROXIMA.mail}?subject=${q(sujet)}&body=${q(corps)}&attach=${q(dos.ch+"\\"+f.nom)}`;
+    document.body.appendChild(a);a.click();a.remove();
+    toast("Boîte mail pas encore reliée : le mail s'ouvre dans eM Client, fiche jointe (ferme-le pour le garder en brouillon)");
+  }catch(e){if(e&&e.name==="SecurityError")toast("Clique encore une fois sur « Mail pour Valérie »",true);else if(e&&e.name!=="AbortError")toast(e.message,true)}finally{b.disabled=false;b.textContent=t}}
 
 async function pRapports(){
   const today=S.now.date;
