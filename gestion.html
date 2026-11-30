@@ -477,12 +477,13 @@ async function pArticles(){
   const MAX=400,montre=vis.slice(0,MAX);
   let rows="",cur=null;
   montre.forEach(a=>{
-    if(grpDe(a)!==cur){cur=grpDe(a);rows+=`<tr class="grp"><td colspan="13">${esc(cur)}</td></tr>`}
+    if(grpDe(a)!==cur){cur=grpDe(a);rows+=`<tr class="grp"><td colspan="14">${esc(cur)}</td></tr>`}
     const js=String(a.jours||"").split(",").filter(Boolean);
     rows+=`<tr data-id="${esc(a.id)}" class="${a.actif==="non"?"off":""} ${A.sel.has(a.id)?"sel":""}">
       <td><input type="checkbox" data-sel ${A.sel.has(a.id)?"checked":""} style="width:auto"></td>
       <td><textarea data-auto data-f="nom" rows="1">${esc(a.nom)}</textarea></td>
       <td><select data-f="fournisseurId">${fSel(a.fournisseurId)}</select></td>
+      <td><input data-f="sku" value="${esc(a.sku||"")}" placeholder="—" title="Code article du fournisseur, ajouté dans le mail de commande"></td>
       <td><input data-f="zone" value="${esc(a.zone)}" list="dl-zones" title="${esc(a.zone)}"></td>
       <td><select data-f="facon">${faconSel(a.facon||"compter")}</select></td>
       <td>${a.facon==="peser"?`<span class="muted small">kg</span>`:a.facon==="presence"?`<span class="muted small">—</span>`:`<textarea data-auto data-f="unite" rows="1" list="dl-unites" placeholder="boules, sachets…">${esc(a.unite)}</textarea>`}</td>
@@ -505,7 +506,7 @@ async function pArticles(){
     <div class="chips">${[["actifs","Actifs"],["retires","Retirés"],["toutes","Tout"]].map(([k,l])=>`<button class="chip" data-etat="${k}" aria-pressed="${A.etat===k}">${l}</button>`).join("")}</div>
     <span class="muted small">${vis.length} article${vis.length>1?"s":""}${vis.length>MAX?` (les ${MAX} premiers affichés : affine la recherche)`:""}</span>
   </div>
-  <div class="scrollx"><table class="t" style="min-width:1390px"><colgroup><col style="width:32px"><col><col style="width:150px"><col style="width:170px"><col style="width:128px"><col style="width:100px"><col style="width:58px"><col style="width:58px"><col style="width:110px"><col style="width:72px"><col style="width:146px"><col style="width:10%"><col style="width:50px"></colgroup><thead><tr><th></th><th>Article</th><th>Fournisseur</th><th>Zone</th><th title="Comment l'employé relève l'article à l'inventaire">Façon de compter</th><th title="Ce que l'employé compte : boules, sachets…">Unité de comptage</th><th title="Commander si le stock est à ce niveau ou en dessous">Mini</th><th title="Quantité à avoir après la commande">Cible</th><th title="Ce qui suit le chiffre dans le message au fournisseur ; la dernière choisie revient">Unité de commande</th><th title="Unités de comptage dans une unité de commande : 12 = 1 carton de 12 boules">Contenance</th><th>Jours d'inventaire</th><th>Note</th><th>Actif</th></tr></thead><tbody id="tb">${rows||`<tr><td colspan="13" class="muted" style="padding:20px">Aucun article</td></tr>`}</tbody></table></div>
+  <div class="scrollx"><table class="t" style="min-width:1490px"><colgroup><col style="width:32px"><col><col style="width:150px"><col style="width:100px"><col style="width:170px"><col style="width:128px"><col style="width:100px"><col style="width:58px"><col style="width:58px"><col style="width:110px"><col style="width:72px"><col style="width:146px"><col style="width:10%"><col style="width:50px"></colgroup><thead><tr><th></th><th>Article</th><th>Fournisseur</th><th title="Code article du fournisseur : il est ajouté dans le mail de commande">SKU</th><th>Zone</th><th title="Comment l'employé relève l'article à l'inventaire">Façon de compter</th><th title="Ce que l'employé compte : boules, sachets…">Unité de comptage</th><th title="Commander si le stock est à ce niveau ou en dessous">Mini</th><th title="Quantité à avoir après la commande">Cible</th><th title="Ce qui suit le chiffre dans le message au fournisseur ; la dernière choisie revient">Unité de commande</th><th title="Unités de comptage dans une unité de commande : 12 = 1 carton de 12 boules">Contenance</th><th>Jours d'inventaire</th><th>Note</th><th>Actif</th></tr></thead><tbody id="tb">${rows||`<tr><td colspan="14" class="muted" style="padding:20px">Aucun article</td></tr>`}</tbody></table></div>
   <div class="bulk" id="bulk" ${A.sel.size?"":"hidden"}><b></b>
     <input id="bz" list="dl-zones" placeholder="Zone…" style="width:150px"><select id="bf"><option value="">Fournisseur…</option>${fSel("").replace('<option value="">— aucun —</option>',"")}</select>
     <select id="bk">${faconSel("","Façon de compter…")}</select>
@@ -545,7 +546,7 @@ async function pArticles(){
     <div class="g2"><label class="f">Unité de commande<input id="n-uc" list="dl-ucmd" placeholder="vide = juste le chiffre"></label><label class="f">Contenance<input id="n-co" inputmode="decimal" placeholder="ex. 12 par carton"></label></div>
     <div class="acts"><button class="btn ghost" data-x>Annuler</button><button class="btn" data-y>Ajouter</button></div>`,(d,close)=>{d.querySelector("#n-n").focus();d.querySelector("[data-x]").onclick=close;
     d.querySelector("[data-y]").onclick=async()=>{try{await call("articleSave",{nom:d.querySelector("#n-n").value.trim(),fournisseurId:d.querySelector("#n-f").value,zone:d.querySelector("#n-z").value.trim(),facon:d.querySelector("#n-fa").value,unite:d.querySelector("#n-u").value.trim(),min:d.querySelector("#n-mi").value.trim(),cible:d.querySelector("#n-ci").value.trim(),uniteCmd:d.querySelector("#n-uc").value.trim(),contenance:d.querySelector("#n-co").value.trim(),actif:"oui"});toast("Article ajouté");close();reload()}catch(e){toast(e.message,true)}}});
-  $("#csv").onclick=()=>telecharger("Articles CLV.csv",[["Article","Fournisseur","Zone","Façon de compter","Unité de comptage","Mini","Cible","Unité de commande","Contenance","Jours","Note","Actif"],...vis.map(a=>[a.nom,fo[a.fournisseurId]||"",a.zone,(FACONS.find(x=>x[0]===(a.facon||"compter"))||[])[1]||"",a.unite,a.min,a.cible,a.uniteCmd||"",a.contenance||"",String(a.jours||"").split(",").filter(Boolean).map(j=>JOURS[j-1]).join(" "),a.note,a.actif])]);
+  $("#csv").onclick=()=>telecharger("Articles CLV.csv",[["Article","Fournisseur","SKU","Zone","Façon de compter","Unité de comptage","Mini","Cible","Unité de commande","Contenance","Jours","Note","Actif"],...vis.map(a=>[a.nom,fo[a.fournisseurId]||"",a.sku||"",a.zone,(FACONS.find(x=>x[0]===(a.facon||"compter"))||[])[1]||"",a.unite,a.min,a.cible,a.uniteCmd||"",a.contenance||"",String(a.jours||"").split(",").filter(Boolean).map(j=>JOURS[j-1]).join(" "),a.note,a.actif])]);
 }
 
 // =====================================================================================  FOURNISSEURS
@@ -685,7 +686,7 @@ async function pCommandes(garder){
       <p class="muted small" style="margin:6px 0 12px">${f.jourCommande?"⏰ Commander "+esc(f.jourCommande)+" · ":""}${f.email?"✉️ "+esc(f.email):f.telephone?"📞 "+esc(f.telephone):"Pas d'email ni de numéro : à remplir dans Fournisseurs"}</p>
       <div class="scrollx"><table class="t" style="min-width:440px"><colgroup><col><col style="width:120px"><col style="width:80px"><col style="width:100px"><col style="width:40px"></colgroup>
       <thead><tr><th>Article</th><th>Quantité</th><th>Unité</th><th>Dernier stock</th><th></th></tr></thead><tbody id="cl">
-      ${c.lignes.map((l,i)=>`<tr data-i="${i}"><td>${esc(l.nom)}${l.articleId&&art[l.articleId]&&art[l.articleId].ref?`<div class="small muted">${esc(art[l.articleId].ref)}</div>`:""}</td>
+      ${c.lignes.map((l,i)=>`<tr data-i="${i}"><td>${esc(l.nom)}${l.articleId&&art[l.articleId]&&(art[l.articleId].ref||art[l.articleId].sku)?`<div class="small muted">${esc([art[l.articleId].ref,art[l.articleId].sku&&"réf. "+art[l.articleId].sku].filter(Boolean).join(" · "))}</div>`:""}</td>
         <td>${edit?`<input data-f="qte" value="${esc(l.qte)}" placeholder="ex. 2 cartons" maxlength="40">`:esc(l.qte)}</td>
         <td>${edit?`<input data-f="unite" list="dl-uc" value="${esc(l.unite||"")}" title="Retenue pour cet article : elle reviendra à sa prochaine commande">`:esc(l.unite||"")}</td>
         <td>${l.articleId?stockTxt(l.articleId):""}</td>
@@ -803,6 +804,7 @@ async function pCommandes(garder){
     dialog(`<h3>Nouvel article ${esc(f.nom)}</h3>
     <p class="muted small">Il sera compté les soirs d'inventaire ${esc(f.nom)} (page Fournisseurs).</p>
     <div class="g2"><label class="f">Nom (comme dans l'inventaire)<input id="na-nom" value="${esc(libre.trim())}"></label><label class="f">Nom catalogue fournisseur (pour l'email)<input id="na-ref" placeholder="facultatif"></label></div>
+    <label class="f">SKU / code article fournisseur (ajouté dans l'email)<input id="na-sku" placeholder="facultatif"></label>
     <div class="g3"><label class="f">Zone<input id="na-zone" list="na-zones" placeholder="ex. Frigo n°2"><datalist id="na-zones">${zones.map(z=>`<option value="${esc(z)}">`).join("")}</datalist></label>
       <label class="f">Façon de compter<select id="na-fa">${faconSel("compter")}</select></label><label class="f">Unité de comptage<input id="na-u" placeholder="boules, sachets…"></label>
       <label class="f">Unité de commande<input id="na-uc" list="dl-uc" placeholder="vide = juste le chiffre"></label><label class="f">Contenance<input id="na-co" inputmode="decimal" placeholder="ex. 12 par carton"></label>
@@ -811,7 +813,7 @@ async function pCommandes(garder){
     <div class="acts"><button class="btn ghost" data-x>Annuler</button><button class="btn" data-ok>Créer</button></div>`,(d,close)=>{
       d.querySelector("[data-x]").onclick=close;d.querySelector("#na-nom").focus();
       d.querySelector("[data-ok]").onclick=async()=>{const v=id=>d.querySelector(id).value.trim(),nom=v("#na-nom");if(!nom){toast("Donne un nom",true);return}
-        const res=await act(()=>call("articleSave",{nom,ref:v("#na-ref"),zone:v("#na-zone"),facon:v("#na-fa"),unite:v("#na-u"),uniteCmd:v("#na-uc"),contenance:v("#na-co"),min:v("#na-min"),cible:v("#na-cib"),fournisseurId:c.fournisseurId}),"Article créé");
+        const res=await act(()=>call("articleSave",{nom,ref:v("#na-ref"),sku:v("#na-sku"),zone:v("#na-zone"),facon:v("#na-fa"),unite:v("#na-u"),uniteCmd:v("#na-uc"),contenance:v("#na-co"),min:v("#na-min"),cible:v("#na-cib"),fournisseurId:c.fournisseurId}),"Article créé");
         close();
         if(d.querySelector("#na-cmd").checked&&vraieQte(v("#na-q"))){if($("#c-libre"))$("#c-libre").value="";sauver(c.lignes.concat([{articleId:res.id,nom,unite:"",qte:v("#na-q")}]),true)}
         else pCommandes(true)};
