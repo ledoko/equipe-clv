@@ -475,6 +475,8 @@ async function pArticles(){
   const grpDe=a=>A.grp==="fournisseur"?(fo[a.fournisseurId]||"Sans fournisseur"):(a.zone||"Sans zone");
   const sansSeuil=arts.filter(a=>a.actif!=="non"&&a.min==="").length;
   const fSel=v=>`<option value="">— aucun —</option>${r.fournisseurs.slice().sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).map(f=>`<option value="${esc(f.id)}" ${f.id===v?"selected":""}>${esc(f.nom)}</option>`).join("")}`;
+  // liste complète des fournisseurs remplie seulement au clic : 77 options × 400 lignes figeaient la page
+  const fUn=v=>fo[v]?`<option value="${esc(v)}" selected>${esc(fo[v])}</option>`:`<option value="">— aucun —</option>`;
   const MAX=400,montre=vis.slice(0,MAX);
   let rows="",cur=null;
   montre.forEach(a=>{
@@ -483,7 +485,7 @@ async function pArticles(){
     rows+=`<tr data-id="${esc(a.id)}" class="${a.actif==="non"?"off":""} ${A.sel.has(a.id)?"sel":""}">
       <td><input type="checkbox" data-sel ${A.sel.has(a.id)?"checked":""} style="width:auto"></td>
       <td><textarea data-auto data-f="nom" rows="1">${esc(a.nom)}</textarea></td>
-      <td><select data-f="fournisseurId">${fSel(a.fournisseurId)}</select></td>
+      <td><select data-f="fournisseurId" data-lazy>${fUn(a.fournisseurId)}</select></td>
       <td><input data-f="sku" value="${esc(a.sku||"")}" placeholder="—" title="Code article du fournisseur, ajouté dans le mail de commande"></td>
       <td><input data-f="zone" value="${esc(a.zone)}" list="dl-zones" title="${esc(a.zone)}"></td>
       <td><select data-f="facon">${faconSel(a.facon||"compter")}</select></td>
@@ -523,6 +525,8 @@ async function pArticles(){
   $("#main").querySelectorAll("[data-grp]").forEach(b=>b.onclick=()=>{A.grp=b.dataset.grp;reload()});
   $("#main").querySelectorAll("[data-seuil]").forEach(b=>b.onclick=()=>{A.seuil=b.dataset.seuil;reload()});
   $("#main").querySelectorAll("[data-etat]").forEach(b=>b.onclick=()=>{A.etat=b.dataset.etat;A.sel.clear();reload()});
+  const ouvre=e=>{const sl=e.target.closest&&e.target.closest("select[data-lazy]");if(sl){sl.removeAttribute("data-lazy");sl.innerHTML=fSel(sl.value)}};
+  $("#tb").addEventListener("mousedown",ouvre,true);$("#tb").addEventListener("focusin",ouvre);
   const saved=()=>{const s=$("#saved");if(s){s.textContent="✓ Enregistré";clearTimeout(saved.t);saved.t=setTimeout(()=>{if($("#saved"))$("#saved").textContent=""},1500)}};
   $("#tb").addEventListener("change",async e=>{
     const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=tr.dataset.id;
