@@ -172,7 +172,7 @@ function call(a,d){
   if(a==="mailBrouillon")return send({action:a,token,data:d}).catch(e=>{if(e.message==="SESSION"){logout();throw new Error("Reconnecte-toi")}throw e});
   return new Promise((ok,ko)=>{file.push({a,d:d||{},ok,ko});if(file.length===1)setTimeout(flush,0)}).catch(e=>{if(e.message==="SESSION"){logout();throw new Error("Reconnecte-toi")}throw e});
 }
-function autoH(root){(root||document).querySelectorAll('textarea[data-auto]').forEach(t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'})}
+function autoH(root){const ts=[...(root||document).querySelectorAll('textarea[data-auto]')];ts.forEach(t=>t.style.height='auto');const hs=ts.map(t=>t.scrollHeight);ts.forEach((t,i)=>t.style.height=hs[i]+'px')} // une seule mise en page pour tout le tableau (sinon 1 recalcul par case : page Articles figée plusieurs minutes)
 document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('textarea[data-auto]')){e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px'}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('textarea[data-auto]')){e.preventDefault();e.target.blur()}});
 function toast(m,bad){const t=$("#toast");t.textContent=m;t.className="toast"+(bad?" bad":"");t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,bad?4500:1800)}
