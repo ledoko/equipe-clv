@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Équipe CLV</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -226,6 +226,24 @@ table.rep thead th{border-top:0;color:var(--muted);font-weight:600;font-size:.78
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--lagoon);animation:sp 0.8s linear infinite;margin:30px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.6}}}
+/* pas de zoom : pas de double-tap, et des champs à 16 px (sinon l'iPhone zoome quand on touche un champ) */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+input,select,textarea,.linkrow input{font-size:16px}
+/* les fenêtres s'ouvrent comme une page, avec « ‹ Retour » en haut */
+.scrim{background:var(--surface);align-items:stretch}
+.sheet{max-width:560px;border-radius:0;max-height:none;height:100%;padding-top:0}
+.pbar{position:sticky;top:0;z-index:3;background:var(--surface);margin-inline:calc(-1 * max(18px,env(safe-area-inset-left,0px)));padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.pbar .back{border:0;background:none;color:var(--lagoon);font:inherit;font-weight:700;font-size:1.05rem;padding:8px 8px;cursor:pointer}
+/* mise en place : une ligne par produit, bouton « À faire » */
+.mi{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.mi:first-child{border-top:0}
+.mi .t{flex:1;min-width:0}.mi .t .a{font-weight:600;font-size:.95rem}.mi .t .b{font-size:.78rem;color:var(--muted)}
+.afb{border:1.5px solid var(--lagoon);background:none;color:var(--lagoon);border-radius:999px;padding:8px 12px;font:inherit;font-weight:700;font-size:.85rem;white-space:nowrap;cursor:pointer}
+.afb[aria-pressed="true"]{background:var(--lagoon);color:#fff}
+.rcb{border:0;background:var(--lagoon-soft);color:var(--lagoon);border-radius:999px;padding:8px 10px;font:inherit;font-size:.85rem;cursor:pointer}
+.mi.on .t .a{color:var(--lagoon)}
+#mr:empty{display:none}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:pg .2s ease-out}@keyframes pg{from{transform:translateX(24px);opacity:.6}}}
 @media print{.tabs,.noprint,.top,.toast{display:none!important}.app{padding:0;max-width:none}body{background:#fff;color:#000}.card{border:0;padding:0}}
 </style>
 </head>
@@ -238,7 +256,7 @@ table.rep thead th{border-top:0;color:var(--muted);font-weight:600;font-size:.78
 
 <script>
 (function(){
-const APP_VERSION="2026-11-27f";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-12a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -623,8 +641,8 @@ async function vMep(){
   const r=await call("taches",{date:d}), list=r.taches;
   const liste=x=>String(x.type).split(":")[1]||"sauces";
   const zones=ZONES_MEP.map(([k,i,l])=>{const c=list.find(x=>String(x.type).startsWith("comptage")&&liste(x)===k);
-    return `<button class="card mcard" data-z="${k}"><div class="row"><b class="grow">${i} ${esc(l)}</b><span class="pill ${c&&c.fait?"ok":"info"}">${c&&c.fait?"✓ Compté":"Compter"}</span></div>
-      <div class="small muted">${c&&c.fait?`par ${esc(c.fait.par)} à ${c.fait.le.slice(11,16)}`:c?`À compter (${esc(c.moment)})`:"Pas de comptage prévu aujourd'hui"}</div></button>`}).join("");
+    return `<button class="card mcard" data-z="${k}"><div class="row"><b class="grow">${i} ${esc(l)}</b><span class="pill ${c&&c.fait?"ok":"info"}">${c&&c.fait?"✓ Fait":"Ouvrir"}</span></div>
+      <div class="small muted">${c&&c.fait?`par ${esc(c.fait.par)} à ${c.fait.le.slice(11,16)}`:c?`À passer (${esc(c.moment)})`:"Rien de prévu aujourd'hui"}</div></button>`}).join("");
   const af=parSections(list.filter(x=>(x.type==="remplir"||x.type==="refaire")&&!(cacher&&x.fait)));
   const n=list.filter(x=>x.type==="remplir"||x.type==="refaire"),f=n.filter(x=>x.fait).length;
   const EMO={"Ouverture":"🌅","Matin":"☕","Pré-service":"🍽️","Journée":"☀️","Post-service":"🧽","Après-midi":"🕒","Nettoyage":"🧹","Fermeture":"🌙"};
@@ -637,14 +655,15 @@ async function vMep(){
     html+=`<button class="task ${x.fait?"done":""}" data-t="${esc(x.id)}"><span class="box">${x.fait?"✓":""}</span><span class="grow"><div class="tt">${esc(x.titre)}</div>${x.note?`<div class="nn">${esc(x.note)}</div>`:""}<div class="meta">${meta}</div></span></button>`;
   });
   $("#app").innerHTML=`${header("Mise en place")}
-  <p class="hint">Après le service, compte chaque zone : ce qui manque devient une tâche ci-dessous.</p>
+  <p class="hint">Après le service, passe chaque zone et touche « À faire » sur ce qu'il faut préparer : ça s'ajoute à la liste ci-dessous.</p>
   <div class="mcards">${zones}</div>
   <section class="sec"><div class="sechead"><h2>À préparer aujourd'hui · ${f} / ${n.length}</h2><label class="small muted row" style="gap:6px"><input type="checkbox" id="cacher" style="width:auto" ${cacher?"checked":""}> Cacher les faites</label></div>
-  <button class="btn ghost full" id="afaire" style="margin-bottom:8px">＋ À faire</button>
+  <input id="mq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Ajouter une mise en place à faire…" value="${esc((sub&&sub.q)||"")}" style="margin-bottom:8px">
+  <div class="list" id="mr" style="margin-bottom:12px"></div>
   <div class="list" id="tl">${html||`<div class="empty">${cacher&&n.length?"Tout est fait 🎉":"Rien à préparer pour l'instant."}</div>`}</div></section>`;
   bindOut();
-  $("#afaire").onclick=()=>aFaireSheet();
-  $("#cacher").onchange=e=>{sub={cacher:e.target.checked};go("mep")};
+  mepRecherche($("#mq"),$("#mr"));
+  $("#cacher").onchange=e=>{sub={cacher:e.target.checked,q:$("#mq").value};go("mep")};
   $("#app").querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const k=b.dataset.z,c=list.find(x=>String(x.type).startsWith("comptage")&&liste(x)===k&&!x.fait);comptageSheet(c||null,k)});
   $("#tl").addEventListener("click",async e=>{
     const rb=e.target.closest("[data-rec]");if(rb){e.stopPropagation();recetteSheet(list.find(y=>y.id===rb.dataset.rec));return}
@@ -657,28 +676,31 @@ async function vMep(){
   });
 }
 
-// « ＋ À faire » : une préparation notée à la main (quoi, combien au pavé numérique, unité au clavier texte).
-// Un produit déjà connu propose sa dernière unité ; l'unité changée est gardée pour la prochaine fois.
-async function aFaireSheet(){
-  let sug=[];try{sug=await call("aFaireSuggestions")}catch(e){}
-  const cle=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim();
-  open(`<h3>＋ À faire</h3><p class="hint">Une préparation à ajouter aux tâches de mise en place.</p>
-    <label class="f">Quoi<input id="af-nom" list="af-sug" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Ex. : Hummus"></label>
-    <datalist id="af-sug">${sug.map(s=>`<option value="${esc(s.nom)}">`).join("")}</datalist>
-    <div class="grid2"><label class="f">Combien<input id="af-q" inputmode="decimal" enterkeyhint="next" placeholder="Ex. : 2"></label>
-    <label class="f">Unité<input id="af-u" type="text" maxlength="30" autocomplete="off" autocapitalize="none" enterkeyhint="done" placeholder="Ex. : bac"></label></div>
-    <p class="err" id="af-err" hidden></p>
-    <div class="actions"><button class="btn ghost" id="af-x">Annuler</button><button class="btn" id="af-ok">Ajouter</button></div>`,()=>{
-    const nom=$("#af-nom"),q=$("#af-q"),u=$("#af-u");let uTouche=false;
-    u.oninput=()=>{uTouche=true};
-    nom.oninput=()=>{const s=sug.find(x=>cle(x.nom)===cle(nom.value));if(s&&!uTouche)u.value=s.unite||""};
-    q.oninput=()=>{let t=q.value.replace(/[^0-9.,]/g,"").replace(/\./g,",");const k=t.indexOf(",");if(k>=0)t=t.slice(0,k+1)+t.slice(k+1).replace(/,/g,"");if(t!==q.value)q.value=t};
-    nom.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();q.focus()}};q.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();u.focus()}};
-    $("#af-x").onclick=close;
-    $("#af-ok").onclick=async()=>{$("#af-ok").disabled=true;
-      try{const r=await call("aFaireAjouter",{nom:nom.value,qte:q.value,unite:u.value});close();toast(`Ajouté : ${r.titre}`);go("mep")}
-      catch(e){$("#af-err").hidden=false;$("#af-err").textContent=e.message;$("#af-ok").disabled=false}};
-  });
+// Mise en place sans quantités : un bouton « À faire » par produit (l'équipe sait combien), 📖 si le produit a une recette.
+const cleMep=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
+function mepLigne(i){return `<div class="mi${i.ouvert?" on":""}" data-i="${esc(i.id)}"><div class="t"><div class="a">${esc(i.nom)}</div>${i.note?`<div class="b">${esc(i.note)}</div>`:""}</div>${i.recette?`<button class="rcb" type="button" data-rc="${esc(i.id)}" aria-label="Recette ${esc(i.nom)}">📖</button>`:""}<button class="afb" type="button" data-af="${esc(i.id)}" aria-pressed="${!!i.ouvert}">${i.ouvert?"✓ À faire":"À faire"}</button></div>`}
+// clics d'une liste de produits : 📖 = recette, « À faire » = ajoute / retire la tâche ; apres(i) après un changement
+function mepClics(box,items,apres){box.addEventListener("click",async e=>{
+  const rc=e.target.closest("[data-rc]");if(rc){const i=items.find(x=>x.id===rc.dataset.rc);recetteSheet({titre:i.nom,recette:i.recette});return}
+  const b=e.target.closest("[data-af]");if(!b||b.disabled)return;
+  const i=items.find(x=>x.id===b.dataset.af),oui=!i.ouvert,row=b.closest(".mi");b.disabled=true;
+  const maj=v=>{i.ouvert=v;b.setAttribute("aria-pressed",String(v));b.textContent=v?"✓ À faire":"À faire";row.classList.toggle("on",v)};maj(oui);
+  try{const r=await call("aFaireItem",{itemId:i.id,oui});toast(oui?`Ajouté : ${r.titre}`:"Retiré de la liste");apres&&apres(i)}catch(err){maj(!oui);toast(err.message,true)}
+  b.disabled=false})}
+// barre de recherche de l'écran Mise en place : tous les produits de toutes les zones, et « ＋ Ajouter » pour un nom nouveau
+function mepRecherche(inp,box){
+  let items=null,tour=0;
+  const dessine=async()=>{const q=cleMep(inp.value),t=++tour;if(q.length<2){box.innerHTML="";return}
+    if(!items){box.innerHTML=`<div class="spin"></div>`;try{items=(await call("remplissage",{liste:"tout"})).items}catch(e){box.innerHTML="";toast(e.message,true);return}if(t!==tour)return}
+    const L=items.filter(i=>cleMep(i.nom+" "+(i.section||"")).includes(q)).slice(0,30);
+    const exact=items.some(i=>cleMep(i.nom)===q);
+    box.innerHTML=L.map(mepLigne).join("")+(exact?"":`<button class="btn ghost full" id="mq-add" type="button" style="margin-top:6px">＋ Ajouter « ${esc(inp.value.trim())} »</button>`);
+    const add=$("#mq-add");if(add)add.onclick=async()=>{add.disabled=true;try{const r=await call("aFaireAjouter",{nom:inp.value});toast(`Ajouté : ${r.titre}`);sub=Object.assign({},sub,{q:""});go("mep")}catch(e){toast(e.message,true);add.disabled=false}};
+  };
+  mepClics(box,{find:f=>(items||[]).find(f)},()=>{sub=Object.assign({},sub,{q:inp.value});go("mep")});
+  let tm;inp.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(dessine,150)});
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
+  if(inp.value)dessine();
 }
 
 // ---------- inventaire ----------
@@ -1049,8 +1071,23 @@ async function gFournisseurs(){
 }
 
 // ---------- panneaux ----------
-function open(html,onMount,locked){const sh=$("#sheet");sh.dataset.locked=locked?"1":"";sh.innerHTML=html;$("#scrim").hidden=false;sh.scrollTop=0;onMount&&onMount()}
-function close(){$("#scrim").hidden=true;$("#sheet").innerHTML=""}
+// Une « fenêtre » s'ouvre comme une page : « ‹ Retour » en haut, et le bouton retour du téléphone (Android) la ferme.
+// Une entrée d'historique par page ouverte ; on la retire en fermant (hBack = retour en cours, hVeut = page rouverte entre-temps).
+let hPose=false,hBack=false,hVeut=false;
+function hPousser(){if(hBack){hVeut=true;return}if(!hPose){try{history.pushState({page:1},"")}catch(e){}hPose=true}}
+function open(html,onMount,locked){const sh=$("#sheet");sh.dataset.locked=locked?"1":"";
+  sh.innerHTML=(locked?"":`<div class="pbar"><button class="back" id="pback" type="button">‹ Retour</button></div>`)+html;$("#scrim").hidden=false;sh.scrollTop=0;
+  if(!locked){hPousser();$("#pback").onclick=close}
+  onMount&&onMount()}
+function fermer(){$("#scrim").hidden=true;$("#sheet").innerHTML=""}
+function close(){fermer();if(hPose){hPose=false;hBack=true;hVeut=false;history.back()}}
+window.addEventListener("popstate",()=>{
+  if(hBack){hBack=false;if(hVeut){hVeut=false;if(!$("#scrim").hidden){try{history.pushState({page:1},"")}catch(e){}hPose=true}}return}
+  if(!$("#scrim").hidden&&!$("#sheet").dataset.locked){hPose=false;fermer()}
+});
+// pas de zoom à deux doigts (iPhone ignore user-scalable=no dans Safari)
+document.addEventListener("gesturestart",e=>e.preventDefault());
+document.addEventListener("touchmove",e=>{if(e.scale!==undefined&&e.scale!==1)e.preventDefault()},{passive:false});
 $("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim"&&!$("#sheet").dataset.locked)close()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#scrim").hidden&&!$("#sheet").dataset.locked)close()});
 // ---------- heure d'arrivée / de départ choisie par l'employé
@@ -1261,42 +1298,23 @@ async function comptageSheet(tache,liste){
   liste=tache?(String(tache.type).split(":")[1]||"sauces"):(liste||"sauces");
   let r;try{r=await call("remplissage",{liste})}catch(e){toast(e.message,true);return}
   const mep=liste!=="sauces";
-  if(!r.items.length){toast(mep?`Rien à compter dans « ${r.titre} » : la liste se règle sur l'écran de gestion`:"Aucune sauce ni condiment à compter : la liste se règle sur l'écran de gestion",true);return}
-  const vals={};
-  const fq=q=>String(q).replace(".",","),nb=v=>+String(v).replace(",",".");
-  // mise en place : un seul séparateur décimal (« 1,,5 » -> « 1,5 »), pour que le serveur ne l'ignore jamais ; « , » seul reste à l'écran (pas encore compté) pour qu'on puisse taper « ,5 »
-  const decTxt=t=>{t=String(t).replace(/[^0-9.,]/g,"").replace(/,/g,".");const k=t.indexOf(".");if(k>=0)t=t.slice(0,k+1)+t.slice(k+1).replace(/\./g,"");return t==="."?"":t};
-  // mise en place : quantité au pavé numérique, unité à côté au clavier texte (changée = gardée pour la prochaine fois)
-  const ligne=i=>`<div class="inv" data-c="${esc(i.id)}"><div class="t"><div class="a">${esc(i.nom)}</div><div class="b">objectif ${fq(i.cible)}${mep&&i.unite?" "+esc(i.unite):""}${i.weekend?" (week-end)":""}${i.aRemplir?` · déjà ${fq(i.aRemplir)} à ${mep?"préparer":"remplir"}`:""}</div>${i.note?`<div class="b muted">${esc(i.note)}</div>`:""}</div>
-    <div class="step"><button data-d="-1" aria-label="Moins">−</button><input inputmode="${mep?"decimal":"numeric"}" enterkeyhint="next" value="" placeholder="?" aria-label="Nombre ${esc(i.nom)}"><button data-d="1" aria-label="Plus">+</button></div>${mep?`<input class="uni" type="text" inputmode="text" autocomplete="off" autocapitalize="none" enterkeyhint="done" value="${esc(i.uniteBrute||"")}" placeholder="unité" aria-label="Unité ${esc(i.nom)}">`:""}</div>`;
-  const grp=(type,titre)=>{const it=r.items.filter(i=>i.type===type);return it.length?`<div class="grp">${titre}</div>`+it.map(ligne).join(""):""};
-  // mise en place : regroupée par section (Bar à salade - Base, Desserts…), dans l'ordre des produits
-  const parSection=()=>{const S=[];r.items.forEach(i=>{const s=i.section||r.titre;let g=S.find(x=>x.s===s);if(!g)S.push(g={s,it:[]});g.it.push(i)});
-    return S.map(g=>`<div class="grp">${esc(g.s)}</div>`+g.it.map(ligne).join("")).join("")};
-  open((mep?`<h3>Mise en place : ${esc(r.titre.toLowerCase())}</h3><p class="hint">Note combien il en reste de chaque (½ = 0,5). Ce qui manque devient une tâche « Préparer », à faire dès l'après-midi ; elle reste jusqu'à ce qu'elle soit faite.</p>
-  <div class="list" id="cl">${parSection()}</div>`:`<h3>Compter les pipettes et les condiments</h3><p class="hint">Note combien il en reste de chaque. Ce qui manque devient une tâche « Remplir » qui reste jusqu'à ce qu'elle soit faite.</p>
-  <div class="list" id="cl">${grp("pipette","Sauces (pipettes)")}${grp("pot","Condiments (pots)")}</div>`)+`
-  <div class="actions"><button class="btn ghost" id="c-no">Annuler</button><button class="btn" id="c-ok">Valider (0)</button></div>`,()=>{
-    entreeSuivante($("#cl"),".step input");
-    const unites={},uChange=()=>Object.keys(unites).filter(k=>{const i=r.items.find(x=>x.id===k);return unites[k]&&unites[k]!==i.uniteBrute});
-    const cl=$("#cl"),upd=()=>{$("#c-ok").textContent=`Valider (${Object.keys(vals).filter(k=>vals[k]!=="").length})`};
-    cl.addEventListener("input",e=>{if(!e.target.classList.contains("uni"))return;e.stopImmediatePropagation();unites[e.target.closest("[data-c]").dataset.c]=e.target.value.trim()},true);
-    const mark=row=>{const i=r.items.find(x=>x.id===row.dataset.c),v=vals[i.id];row.classList.toggle("low",v!==""&&v!=null&&nb(v)<i.cible)};
-    cl.addEventListener("click",e=>{const b=e.target.closest("[data-d]");if(!b)return;const row=b.closest("[data-c]"),inp=row.querySelector("input");const v=Math.max(0,(nb(inp.value)||0)+(+b.dataset.d));inp.value=fq(v);vals[row.dataset.c]=String(v);upd();mark(row)});
-    cl.addEventListener("input",e=>{const row=e.target.closest("[data-c]");if(!row)return;let v;if(mep){v=decTxt(e.target.value);const aff=v.replace(".",",");if(aff!==""&&e.target.value!==aff&&e.target.value.replace(/\./g,",")!==aff)e.target.value=aff}else v=e.target.value.replace(/[^0-9]/g,"");vals[row.dataset.c]=v;upd();mark(row)});
-    $("#c-no").onclick=close;
-    $("#c-ok").onclick=async()=>{
-      const lignes=Object.keys(vals).filter(k=>vals[k]!=="").map(k=>({itemId:k,qte:vals[k]}));
-      const uMod={};uChange().forEach(k=>uMod[k]=unites[k]);
-      if(!lignes.length&&!Object.keys(uMod).length){toast(mep?"Compte au moins un produit":"Compte au moins une sauce ou un condiment",true);return}
-      const manquants=lignes.length?r.items.filter(i=>vals[i.id]==null||vals[i.id]==="").length:0;
-      const valider=async()=>{$("#c-ok").disabled=true;try{const res=await call("comptageValider",{lignes,unites:uMod,tacheId:lignes.length&&tache?tache.id:""});
-        if(!lignes.length){close();toast("Unités enregistrées pour la prochaine fois");return}
-        open(`<h3>Comptage enregistré ✓</h3>${res.aRemplir.length?`<p class="hint">Ajouté aux tâches (${mep?"mise en place, dès cet après-midi":"post-service"}) :</p>${res.aRemplir.map(t=>`<div class="item"><span>${mep?"🔪":"🧴"}</span><div class="t"><div class="a">${esc(t)}</div></div></div>`).join("")}`:`<p class="hint">Tout est au complet. Merci !</p>`}<button class="btn full" id="c-fin">OK</button>`,()=>{$("#c-fin").onclick=()=>{close();go(view==="mep"?"mep":"taches")}});
-      }catch(e){toast(e.message,true);$("#c-ok").disabled=false}};
-      if(manquants&&!confirm(manquants+(manquants>1?" articles pas comptés":" article pas compté")+" (leur tâche en cours reste). Valider quand même ?"))return;
-      valider();
-    };
+  if(!r.items.length){toast(mep?`Rien dans « ${r.titre} » : la liste se règle sur l'écran de gestion`:"Aucune sauce ni condiment : la liste se règle sur l'écran de gestion",true);return}
+  // regroupé par section (mise en place) ou par genre (pipettes, pots), dans l'ordre des produits
+  const G=[];r.items.forEach(i=>{const g0=mep?(i.section||r.titre):(i.type==="pipette"?"Sauces (pipettes)":"Condiments (pots)");let g=G.find(x=>x.s===g0);if(!g)G.push(g={s:g0,it:[]});g.it.push(i)});
+  open(`<h3>${mep?"Mise en place : "+esc(r.titre.toLowerCase()):"Sauces et condiments"}</h3>
+  <p class="hint">Touche « À faire » sur ce qu'il faut ${mep?"préparer":"remplir"} : ça s'ajoute à la liste de mise en place. 📖 = la recette.</p>
+  <input id="cq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Chercher…">
+  <div class="list" id="cl">${G.map(g=>`<div class="grp" data-g>${esc(g.s)}</div>`+g.it.map(mepLigne).join("")).join("")}</div>
+  <button class="btn full" id="c-ok" type="button">Terminé</button>`,()=>{
+    const cl=$("#cl");mepClics(cl,r.items);
+    $("#cq").addEventListener("input",e=>{const q=cleMep(e.target.value);
+      cl.querySelectorAll(".mi").forEach(row=>{const i=r.items.find(x=>x.id===row.dataset.i);row.hidden=!!q&&!cleMep(i.nom).includes(q)});
+      cl.querySelectorAll("[data-g]").forEach(h=>{let n=h.nextElementSibling,vis=false;while(n&&!n.hasAttribute("data-g")){if(!n.hidden)vis=true;n=n.nextElementSibling}h.hidden=!vis})});
+    $("#cq").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
+    $("#c-ok").onclick=async()=>{$("#c-ok").disabled=true;
+      // la tâche « passer la zone » du jour est cochée
+      if(tache&&!tache.fait){try{await call("tacheCocher",{tacheId:tache.id,date:today(),fait:true})}catch(e){}}
+      close();go(view==="mep"?"mep":"taches")};
   });
 }
 function confirmSheet(title,text,label,fn){
