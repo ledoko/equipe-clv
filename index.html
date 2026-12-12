@@ -257,7 +257,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-12b";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-12c";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -608,11 +608,11 @@ async function vTaches(){
       <button class="btn ghost full" data-f="tout" style="margin:10px 0">Voir toutes les tâches de la journée</button>`
     :`<div class="row" style="margin:4px 0 8px"><button class="btn small ghost" data-f="">‹ Tous les moments</button></div>
   <div class="list" id="tl">${html||`<div class="empty">${cacher&&n?"Tout est fait 🎉":"Aucune tâche"}</div>`}</div>`}
-  ${d===today()?`<button class="btn ghost" id="compter" style="margin-bottom:8px">📋 Compter (sauces, mise en place)</button>`:""}
+  ${d===today()?`<button class="btn ghost" id="compter" style="margin-bottom:8px">📋 Mise en place : liste complète</button>`:""}
   <button class="btn ghost" id="sugg">💡 Suggérer une tâche</button>`;
   bindOut();
   $("#sugg").onclick=()=>suggestionSheet(filtre&&filtre!=="tout"?filtre:"");
-  const cpt=$("#compter");if(cpt)cpt.onclick=()=>choixComptage();
+  const cpt=$("#compter");if(cpt)cpt.onclick=()=>comptageSheet(null,"tout");
   const setSub=o=>{sub=Object.assign({date:d,filtre,cacher},o);go("taches")};
   $("#dprev").onclick=()=>setSub({date:addDays(d,-1)});
   $("#app").querySelectorAll(".invweek [data-v]").forEach(b=>b.onclick=()=>setSub({date:b.dataset.v}));
@@ -640,10 +640,6 @@ const ZONES_MEP=[["sauces","🧴","Sauces & condiments"],["barista","☕","Baris
 async function vMep(){
   const d=today(), cacher=!!(sub&&sub.cacher);
   const r=await call("taches",{date:d}), list=r.taches;
-  const liste=x=>String(x.type).split(":")[1]||"sauces";
-  const zones=ZONES_MEP.map(([k,i,l])=>{const c=list.find(x=>String(x.type).startsWith("comptage")&&liste(x)===k);
-    return `<button class="card mcard" data-z="${k}"><div class="row"><b class="grow">${i} ${esc(l)}</b><span class="pill ${c&&c.fait?"ok":"info"}">${c&&c.fait?"✓ Fait":"Ouvrir"}</span></div>
-      <div class="small muted">${c&&c.fait?`par ${esc(c.fait.par)} à ${c.fait.le.slice(11,16)}`:c?`À passer (${esc(c.moment)})`:"Rien de prévu aujourd'hui"}</div></button>`}).join("");
   const af=parSections(list.filter(x=>(x.type==="remplir"||x.type==="refaire")&&!(cacher&&x.fait)));
   const n=list.filter(x=>x.type==="remplir"||x.type==="refaire"),f=n.filter(x=>x.fait).length;
   const EMO={"Ouverture":"🌅","Matin":"☕","Pré-service":"🍽️","Journée":"☀️","Post-service":"🧽","Après-midi":"🕒","Nettoyage":"🧹","Fermeture":"🌙"};
@@ -656,8 +652,8 @@ async function vMep(){
     html+=`<button class="task ${x.fait?"done":""}" data-t="${esc(x.id)}"><span class="box">${x.fait?"✓":""}</span><span class="grow"><div class="tt">${esc(x.titre)}</div>${x.note?`<div class="nn">${esc(x.note)}</div>`:""}<div class="meta">${meta}</div></span></button>`;
   });
   $("#app").innerHTML=`${header("Mise en place")}
-  <p class="hint">Après le service, passe chaque zone et touche « À faire » sur ce qu'il faut préparer : ça s'ajoute à la liste ci-dessous.</p>
-  <div class="mcards">${zones}</div>
+  <p class="hint">La liste de ce qu'il faut préparer aujourd'hui. Pour en ajouter : cherche-le ci-dessous, ou ouvre la liste complète.</p>
+  <button class="btn ghost full" id="mtout" style="margin-bottom:10px">📋 Liste complète de la mise en place</button>
   <section class="sec"><div class="sechead"><h2>À préparer aujourd'hui · ${f} / ${n.length}</h2><label class="small muted row" style="gap:6px"><input type="checkbox" id="cacher" style="width:auto" ${cacher?"checked":""}> Cacher les faites</label></div>
   <input id="mq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Ajouter une mise en place à faire…" value="${esc((sub&&sub.q)||"")}" style="margin-bottom:8px">
   <div class="list" id="mr" style="margin-bottom:12px"></div>
@@ -665,7 +661,7 @@ async function vMep(){
   bindOut();
   mepRecherche($("#mq"),$("#mr"));
   $("#cacher").onchange=e=>{sub={cacher:e.target.checked,q:$("#mq").value};go("mep")};
-  $("#app").querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{const k=b.dataset.z,c=list.find(x=>String(x.type).startsWith("comptage")&&liste(x)===k&&!x.fait);comptageSheet(c||null,k)});
+  $("#mtout").onclick=()=>comptageSheet(null,"tout");
   $("#tl").addEventListener("click",async e=>{
     const rb=e.target.closest("[data-rec]");if(rb){e.stopPropagation();recetteSheet(list.find(y=>y.id===rb.dataset.rec));return}
     const b=e.target.closest("[data-t]");if(!b)return;
@@ -1314,15 +1310,17 @@ function choixComptage(){
 async function comptageSheet(tache,liste){
   liste=tache?(String(tache.type).split(":")[1]||"sauces"):(liste||"sauces");
   let r;try{r=await call("remplissage",{liste})}catch(e){toast(e.message,true);return}
-  const mep=liste!=="sauces";
+  const mep=liste!=="sauces", tout=liste==="tout";
   if(!r.items.length){toast(mep?`Rien dans « ${r.titre} » : la liste se règle sur l'écran de gestion`:"Aucune sauce ni condiment : la liste se règle sur l'écran de gestion",true);return}
   // regroupé par section (mise en place) ou par genre (pipettes, pots), dans l'ordre des produits
-  const G=[];r.items.forEach(i=>{const g0=mep?(i.section||r.titre):(i.type==="pipette"?"Sauces (pipettes)":"Condiments (pots)");let g=G.find(x=>x.s===g0);if(!g)G.push(g={s:g0,it:[]});g.it.push(i)});
-  open(`<h3>${mep?"Mise en place : "+esc(r.titre.toLowerCase()):"Sauces et condiments"}</h3>
+  const genre=i=>i.type==="pipette"?"Sauces (pipettes)":i.type==="pot"?"Condiments (pots)":(i.section||"");
+  const G=[];r.items.forEach(i=>{const g0=tout?[ZONE_MEP[i.liste]||"Autre",genre(i)].filter(Boolean).join(" · "):mep?(i.section||r.titre):genre(i);let g=G.find(x=>x.s===g0);if(!g)G.push(g={s:g0,it:[]});g.it.push(i)});
+  if(tout){const ord=Object.keys(ZONE_MEP);G.sort((a,b)=>ord.findIndex(k=>a.s.startsWith(ZONE_MEP[k]))-ord.findIndex(k=>b.s.startsWith(ZONE_MEP[k])))}
+  open(`<h3>${tout?"Liste complète de la mise en place":mep?"Mise en place : "+esc(r.titre.toLowerCase()):"Sauces et condiments"}</h3>
   <p class="hint">Touche « À faire » sur ce qu'il faut ${mep?"préparer":"remplir"} : ça s'ajoute à la liste de mise en place. 📖 = la recette.</p>
   <input id="cq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Chercher…">
   <div class="list" id="cl">${G.map(g=>`<div class="grp" data-g>${esc(g.s)}</div>`+g.it.map(i=>mepLigne(i)).join("")).join("")}</div>
-  <button class="btn full" id="c-ok" type="button">Terminé</button>`,()=>{
+  <button class="btn full" id="c-ok" type="button">${tout?"Fermer":"Terminé"}</button>`,()=>{
     const cl=$("#cl");mepClics(cl,r.items);
     $("#cq").addEventListener("input",e=>{const q=cleMep(e.target.value);
       cl.querySelectorAll(".mi").forEach(row=>{const i=r.items.find(x=>x.id===row.dataset.i);row.hidden=!!q&&!mepTrouve(i,q)});
