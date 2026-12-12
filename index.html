@@ -678,7 +678,11 @@ async function vMep(){
 
 // Mise en place sans quantités : un bouton « À faire » par produit (l'équipe sait combien), 📖 si le produit a une recette.
 const cleMep=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
-function mepLigne(i){return `<div class="mi${i.ouvert?" on":""}" data-i="${esc(i.id)}"><div class="t"><div class="a">${esc(i.nom)}</div>${i.note?`<div class="b">${esc(i.note)}</div>`:""}</div>${i.recette?`<button class="rcb" type="button" data-rc="${esc(i.id)}" aria-label="Recette ${esc(i.nom)}">📖</button>`:""}<button class="afb" type="button" data-af="${esc(i.id)}" aria-pressed="${!!i.ouvert}">${i.ouvert?"✓ À faire":"À faire"}</button></div>`}
+const ZONE_MEP={sauces:"🧴 Sauces & condiments",barista:"☕ Barista",cuisine:"🥗 Cuisine",dessert:"🍰 Desserts"};
+const GENRE_MEP={pipette:"pipette sauce",pot:"pot condiment"};
+// recherche mot par mot (« sauce cesar » trouve la pipette « César ») : nom, section, zone et genre
+const mepTrouve=(i,q)=>{const h=cleMep([i.nom,i.section,ZONE_MEP[i.liste],GENRE_MEP[i.type]].join(" "));return q.split(" ").every(w=>h.includes(w.length>3?w.replace(/s$/,""):w))};
+function mepLigne(i,zone){return `<div class="mi${i.ouvert?" on":""}" data-i="${esc(i.id)}"><div class="t"><div class="a">${esc(i.nom)}</div>${zone?`<div class="b">${esc([ZONE_MEP[i.liste],i.type==="pipette"?"pipette":i.type==="pot"?"pot":i.section].filter(Boolean).join(" · "))}</div>`:""}${i.note?`<div class="b">${esc(i.note)}</div>`:""}</div>${i.recette?`<button class="rcb" type="button" data-rc="${esc(i.id)}" aria-label="Recette ${esc(i.nom)}">📖</button>`:""}<button class="afb" type="button" data-af="${esc(i.id)}" aria-pressed="${!!i.ouvert}">${i.ouvert?"✓ À faire":"À faire"}</button></div>`}
 // clics d'une liste de produits : 📖 = recette, « À faire » = ajoute / retire la tâche ; apres(i) après un changement
 function mepClics(box,items,apres){box.addEventListener("click",async e=>{
   const rc=e.target.closest("[data-rc]");if(rc){const i=items.find(x=>x.id===rc.dataset.rc);recetteSheet({titre:i.nom,recette:i.recette});return}
@@ -692,9 +696,9 @@ function mepRecherche(inp,box){
   let items=null,tour=0;
   const dessine=async()=>{const q=cleMep(inp.value),t=++tour;if(q.length<2){box.innerHTML="";return}
     if(!items){box.innerHTML=`<div class="spin"></div>`;try{items=(await call("remplissage",{liste:"tout"})).items}catch(e){box.innerHTML="";toast(e.message,true);return}if(t!==tour)return}
-    const L=items.filter(i=>cleMep(i.nom+" "+(i.section||"")).includes(q)).slice(0,30);
+    const L=items.filter(i=>mepTrouve(i,q)).slice(0,30);
     const exact=items.some(i=>cleMep(i.nom)===q);
-    box.innerHTML=L.map(mepLigne).join("")+(exact?"":`<button class="btn ghost full" id="mq-add" type="button" style="margin-top:6px">＋ Ajouter « ${esc(inp.value.trim())} »</button>`);
+    box.innerHTML=L.map(i=>mepLigne(i,true)).join("")+(exact?"":`<button class="btn ghost full" id="mq-add" type="button" style="margin-top:6px">＋ Ajouter « ${esc(inp.value.trim())} »</button>`);
     const add=$("#mq-add");if(add)add.onclick=async()=>{add.disabled=true;try{const r=await call("aFaireAjouter",{nom:inp.value});toast(`Ajouté : ${r.titre}`);sub=Object.assign({},sub,{q:""});go("mep")}catch(e){toast(e.message,true);add.disabled=false}};
   };
   mepClics(box,{find:f=>(items||[]).find(f)},()=>{sub=Object.assign({},sub,{q:inp.value});go("mep")});
@@ -1304,11 +1308,11 @@ async function comptageSheet(tache,liste){
   open(`<h3>${mep?"Mise en place : "+esc(r.titre.toLowerCase()):"Sauces et condiments"}</h3>
   <p class="hint">Touche « À faire » sur ce qu'il faut ${mep?"préparer":"remplir"} : ça s'ajoute à la liste de mise en place. 📖 = la recette.</p>
   <input id="cq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Chercher…">
-  <div class="list" id="cl">${G.map(g=>`<div class="grp" data-g>${esc(g.s)}</div>`+g.it.map(mepLigne).join("")).join("")}</div>
+  <div class="list" id="cl">${G.map(g=>`<div class="grp" data-g>${esc(g.s)}</div>`+g.it.map(i=>mepLigne(i)).join("")).join("")}</div>
   <button class="btn full" id="c-ok" type="button">Terminé</button>`,()=>{
     const cl=$("#cl");mepClics(cl,r.items);
     $("#cq").addEventListener("input",e=>{const q=cleMep(e.target.value);
-      cl.querySelectorAll(".mi").forEach(row=>{const i=r.items.find(x=>x.id===row.dataset.i);row.hidden=!!q&&!cleMep(i.nom).includes(q)});
+      cl.querySelectorAll(".mi").forEach(row=>{const i=r.items.find(x=>x.id===row.dataset.i);row.hidden=!!q&&!mepTrouve(i,q)});
       cl.querySelectorAll("[data-g]").forEach(h=>{let n=h.nextElementSibling,vis=false;while(n&&!n.hasAttribute("data-g")){if(!n.hidden)vis=true;n=n.nextElementSibling}h.hidden=!vis})});
     $("#cq").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
     $("#c-ok").onclick=async()=>{$("#c-ok").disabled=true;
