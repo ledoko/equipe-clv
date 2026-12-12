@@ -685,7 +685,7 @@ async function pCommandes(garder){
         if(CM.tri==="mini"){const m=x=>x.min===""?1e9:+x.min;return s*(m(a)-m(b))||nomC}
         return (st[a.id]?0:1)-(st[b.id]?0:1)||s*(st[a.id]&&st[b.id]?(st[a.id].qte==null?999:st[a.id].qte)-(st[b.id].qte==null?999:st[b.id].qte):0)||nomC});
     const th=(k,t)=>`<th data-tri="${k}" style="cursor:pointer;user-select:none" title="Trier">${t}${CM.tri===k?(CM.sens>0?" ▲":" ▼"):""}</th>`;
-    const bas=a=>st[a.id]&&(st[a.id].qte===0||(a.min!==""&&st[a.id].qte<=+a.min));
+    const bes=r.besoins||{}, bas=a=>!!(bes[a.id]&&bes[a.id].bas); // Besoin de commande : calculé par le serveur (GLOSSARY)
     droite=`<div class="card">
       <div class="row" style="gap:10px;align-items:center"><h2 class="grow" style="margin:0">${esc(f.nom)}</h2><span class="pill ${(ST[c.statut]||[""])[0]}">${(ST[c.statut]||["",c.statut])[1]}</span></div>
       <p class="muted small" style="margin:6px 0 12px">${f.jourCommande?"⏰ Commander "+esc(f.jourCommande)+" · ":""}${f.email?"✉️ "+esc(f.email):f.telephone?"📞 "+esc(f.telephone):"Pas d'email ni de numéro : à remplir dans Fournisseurs"}</p>
@@ -705,11 +705,11 @@ async function pCommandes(garder){
       </div></div>
     ${edit?`<div class="card"><div class="row wrap" style="gap:10px;align-items:center"><h3 class="grow" style="margin:0">Ajouter des articles ${esc(f.nom)}</h3>${dispo.some(bas)?`<button class="btn sun" id="c-bas">+ Tout le stock bas (${dispo.filter(bas).length})</button>`:""}<input id="c-q" placeholder="🔍 Chercher…" value="${esc(CM.q)}" style="width:180px"></div>
       <div class="row" style="gap:8px;margin:8px 0 6px;flex-wrap:wrap"><input id="c-libre" placeholder="Autre chose (hors liste)…" style="flex:1"><input id="c-libreq" value="1" maxlength="40" style="width:120px" placeholder="ex. 1 carton"><button class="btn ghost" id="c-libreok">Ajouter</button><button class="btn" id="c-inv" title="Choisir un article déjà dans les inventaires et le mettre chez ${esc(f.nom)}">+ Article de l'inventaire</button><button class="btn ghost" id="c-new" title="Crée l'article chez ce fournisseur : il apparaît aussi dans les inventaires">+ Nouvel article</button></div>
-      <p class="muted small">${CM.tri==="stock"&&CM.sens>0?"Triés du stock le plus bas au plus haut (dernier inventaire)":"Clique sur un en-tête de colonne pour trier"}. En rouge : à 0, ou au mini et en dessous (sans mini réglé : seulement à 0). La quantité peut être un nombre ou du texte : « 2 cartons », « 1 pack ».</p>
+      <p class="muted small">${CM.tri==="stock"&&CM.sens>0?"Triés du stock le plus bas au plus haut (dernier inventaire)":"Clique sur un en-tête de colonne pour trier"}. En rouge : stock bas (au mini et en dessous ; sans mini : à 0 ; absent). La quantité proposée est déjà dans l'unité de commande, contenance comprise ; tu peux la changer avant « + ».</p>
       <div id="ca-wrap" style="max-height:calc(100vh - 330px);min-height:260px;overflow:auto"><table class="t" style="min-width:460px"><colgroup><col><col style="width:96px"><col style="width:100px"><col style="width:70px"><col style="width:150px"></colgroup>
       <thead><tr>${th("nom","Article")}${th("zone","Zone")}${th("stock","Dernier stock")}${th("mini","Mini / cible")}<th></th></tr></thead><tbody id="ca">
       ${dispo.map(a=>`<tr data-a="${esc(a.id)}" class="${bas(a)?"low":""}"><td>${esc(a.nom)}${a.ref?`<div class="small muted">${esc(a.ref)}</div>`:""}</td><td class="small">${esc(a.zone)}</td><td>${stockTxt(a.id)}</td><td class="small">${esc(a.min||"–")} / ${esc(a.cible||"–")}</td>
-        <td><div class="row" style="gap:4px"><input value="${esc(a.cible!==""&&st[a.id]&&st[a.id].qte!=null?Math.max(1,Math.ceil(+a.cible-st[a.id].qte)):1)}" maxlength="40" style="width:76px" title="Un nombre ou du texte : 2 cartons, 1 pack…"><button class="btn small" data-add="${esc(a.id)}">+</button><button class="btn small ghost" data-ret="${esc(a.id)}" title="Retirer de la liste ${esc(f.nom)} (il reste dans les inventaires)">🗑</button></div></td></tr>`).join("")||`<tr><td colspan="5" class="muted">Aucun autre article de ce fournisseur.</td></tr>`}
+        <td><div class="row" style="gap:4px"><input value="${esc(bes[a.id]?bes[a.id].qte:1)}" maxlength="40" style="width:76px" title="Un nombre ou du texte : 2 cartons, 1 pack…"><span class="small muted" style="min-width:52px">${esc(bes[a.id]?bes[a.id].unite:"")}</span><button class="btn small" data-add="${esc(a.id)}">+</button><button class="btn small ghost" data-ret="${esc(a.id)}" title="Retirer de la liste ${esc(f.nom)} (il reste dans les inventaires)">🗑</button></div></td></tr>`).join("")||`<tr><td colspan="5" class="muted">Aucun autre article de ce fournisseur.</td></tr>`}
       </tbody></table></div>
 </div>`:""}`;
   }
@@ -778,10 +778,10 @@ async function pCommandes(garder){
   }
   const ca=$("#ca");
   if(ca)ca.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const a=art[b.dataset.add],q=b.parentNode.querySelector("input").value.trim();if(!vraieQte(q)){toast("Quantité ?",true);return}
-    sauver(c.lignes.concat([{articleId:a.id,nom:a.nom,unite:"",qte:q}]),true)});
+    const b=(r.besoins||{})[a.id];sauver(c.lignes.concat([{articleId:a.id,nom:a.nom,unite:b&&/^\d+([.,]\d+)?$/.test(q)?b.unite:"",qte:q}]),true)});
   const cb=$("#c-bas");if(cb)cb.onclick=()=>{const dans=new Set(c.lignes.map(l=>l.articleId));
-    const add=r.articles.filter(a=>a.fournisseurId===c.fournisseurId&&!dans.has(a.id)&&st[a.id]&&(st[a.id].qte===0||(a.min!==""&&st[a.id].qte<=+a.min)))
-      .map(a=>({articleId:a.id,nom:a.nom,unite:"",qte:a.cible!==""&&st[a.id].qte!=null?Math.max(1,Math.ceil(+a.cible-st[a.id].qte)):1}));
+    const B=r.besoins||{},add=r.articles.filter(a=>a.fournisseurId===c.fournisseurId&&!dans.has(a.id)&&B[a.id]&&B[a.id].bas)
+      .map(a=>({articleId:a.id,nom:a.nom,unite:B[a.id].unite,qte:B[a.id].qte}));
     sauver(c.lignes.concat(add),true);toast(add.length+" article"+(add.length>1?"s":"")+" ajouté"+(add.length>1?"s":""))};
   document.querySelectorAll("#ca-wrap th[data-tri]").forEach(h=>h.onclick=()=>{const k=h.dataset.tri;CM.sens=CM.tri===k?-CM.sens:1;CM.tri=k;pCommandes()});
   const cq=$("#c-q");if(cq){let t;cq.oninput=e=>{clearTimeout(t);t=setTimeout(()=>{CM.q=e.target.value;pCommandes().then(()=>{const i=$("#c-q");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})},300)}}

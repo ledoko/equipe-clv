@@ -184,6 +184,7 @@ h2{font-family:var(--display);font-weight:600;font-size:1.1rem;margin:0}
 .step button{border:0;background:none;width:38px;height:42px;font-size:1.3rem;font-weight:700;color:var(--lagoon)}
 .inv .uni{width:64px;flex:none;padding:10px 6px;font-size:.85rem;text-align:center}
 .step input{width:64px;border:0;border-radius:0;padding:8px 2px;text-align:center;background:var(--surface);font-weight:700}
+.step .uq{border:0;border-left:1.5px solid var(--line);border-radius:0;height:42px;padding:0 6px;background:var(--bg);font-size:.85rem;max-width:104px;display:flex;align-items:center;color:inherit}
 .bar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;justify-content:center;padding:0 16px 10px;pointer-events:none}
 .bar .btn{pointer-events:auto;box-shadow:0 6px 20px rgba(10,50,45,.25);width:100%;max-width:528px;padding:14px}
 /* formulaires, panneaux */
@@ -256,7 +257,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-12a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-12b";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -753,7 +754,8 @@ async function vInventaire(){
   <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><button class="icon" id="iprev" aria-label="Jour d'avant">‹</button><b class="cap">${JLONG[wday(j)]} ${ddmm(j)}${j===t?" · aujourd'hui":""}</b><button class="icon" id="inext" aria-label="Jour d'après">›</button></div>
   <div class="invweek">${strip}</div>
   ${corps}
-  <button class="btn ghost full" id="itout" style="margin-top:14px">Tout l'inventaire (${r.articles.length} articles), pour aujourd'hui</button>`;
+  <button class="btn ghost full" id="ilibre" style="margin-top:14px">＋ Inventaire libre : un fournisseur, pour aujourd'hui</button>
+  <button class="btn ghost full" id="itout" style="margin-top:8px">Tout l'inventaire (${r.articles.length} articles), pour aujourd'hui</button>`;
   bindOut();
   const aller=d=>{sub={vue:d};go("inventaire")};
   $("#iprev").onclick=()=>aller(addDays(j,-1));
@@ -762,6 +764,14 @@ async function vInventaire(){
   $("#app").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{sub={vue:j,jour:b.dataset.c,fid:b.dataset.f};go("inventaire")});
   $("#app").querySelectorAll("[data-rien]").forEach(b=>b.onclick=()=>rienACommander(r,b.dataset.rien,b.dataset.f));
   $("#itout").onclick=()=>{sub={vue:t,jour:t,fid:"tout"};go("inventaire")};
+  $("#ilibre").onclick=()=>inventaireLibre(r);
+}
+// Inventaire libre (GLOSSARY) : un fournisseur compté aujourd'hui, même hors de ses jours prévus ; le calendrier ne bouge pas
+function inventaireLibre(r){
+  const t=r.today,F=new Map();r.articles.forEach(a=>{const k=a.fournisseurId||"";if(!F.has(k))F.set(k,{fid:k,nom:a.fournisseur||"Sans fournisseur",n:0});F.get(k).n++});
+  const L=[...F.values()].sort((a,b)=>(a.fid===""?1:0)-(b.fid===""?1:0)||a.nom.localeCompare(b.nom,"fr"));
+  open(`<h3>Inventaire libre</h3><p class="hint">Choisis le fournisseur à compter aujourd'hui.</p><div class="list">${L.map(f=>`<button class="mi" data-lf="${esc(f.fid)}" style="width:100%;text-align:left"><div class="t"><div class="a">${esc(f.nom)}</div><div class="b">${plural(f.n,"article")}</div></div><span class="muted">›</span></button>`).join("")}</div>`,
+    ()=>$("#sheet").querySelectorAll("[data-lf]").forEach(b=>b.onclick=()=>{close();sub={vue:t,jour:t,fid:b.dataset.lf};go("inventaire")}));
 }
 function rienACommander(r,j,fid){
   const p=(r.plan[j]||[]).find(x=>x.fid===fid)||{nom:"ce fournisseur"};
@@ -777,10 +787,14 @@ function invListe(r,jour,fid){
   const nomF=tout?"":(((r.plan[j]||[]).find(x=>x.fid===fid)||{}).nom||(fid?((r.articles.find(a=>a.fournisseurId===fid)||{}).fournisseur||"Fournisseur"):"Sans fournisseur"));
   const base=invDuF(r,fid), deja=(tout?{}:r.comptes[j])||{}, fait0=!tout&&(r.faits[j]||{})[fid];
   const grp=tout?(sub.grp||"zone"):"zone", q=(sub.q||"").toLowerCase();
-  let clavier="decimal";try{clavier=localStorage.getItem(INV_KEY+"-clavier")||"decimal"}catch(e){}
+  const clavier="decimal";
   const K=invKey(invCle(j,fid));
-  let draft=invDraft(invCle(j,fid));
-  const save=()=>{try{localStorage.setItem(K,JSON.stringify(draft));const db=+localStorage.getItem(K+"-debut")||0;if(!db||Date.now()-db>12*3600e3)localStorage.setItem(K+"-debut",String(Date.now()))}catch(e){}};
+  let draft=invDraft(invCle(j,fid)), unites=(()=>{try{return JSON.parse(localStorage.getItem(K+"-u")||"{}")}catch(e){return{}}})();
+  // unité choisie : '' = unité de comptage, 'cmd' = unité de commande (article avec contenance) ; par défaut celle du dernier comptage
+  const uDe=a=>a.uniteCmd?(a.id in unites?unites[a.id]:(a.dernier&&a.dernier.unite==="cmd"?"cmd":"")):"";
+  // stock bas : seuil donné par le serveur (Besoin de commande), quantité ramenée en unité de comptage
+  const basDe=(a,v)=>{if(a.seuil==="absent")return v==="non";const n=nb(v);if(n==null)return false;return (uDe(a)==="cmd"?n*a.contenance:n)<=+a.seuil};
+  const save=()=>{try{localStorage.setItem(K,JSON.stringify(draft));localStorage.setItem(K+"-u",JSON.stringify(unites));const db=+localStorage.getItem(K+"-debut")||0;if(!db||Date.now()-db>12*3600e3)localStorage.setItem(K+"-debut",String(Date.now()))}catch(e){}};
   const debutMs=()=>{try{return +localStorage.getItem(K+"-debut")||0}catch(e){return 0}};
   const vis=base.filter(a=>!q||a.nom.toLowerCase().includes(q)||a.fournisseur.toLowerCase().includes(q)||(a.zone||"").toLowerCase().includes(q));
   const counted=()=>Object.keys(draft).filter(k=>draft[k]!==""&&draft[k]!=null).length;
@@ -789,17 +803,17 @@ function invListe(r,jour,fid){
   const cle=a=>grp==="fournisseur"?a.fournisseur:(a.zone||"Autre");
   const secs=[...new Set(avec.map(cle))].sort((x,y)=>x.localeCompare(y,"fr")).map(k=>[k,avec.filter(a=>cle(a)===k)]);
   if(sans.length)secs.push(["Sans fournisseur",sans,true]);
-  const row=a=>{const v=draft[a.id]==null?"":draft[a.id],n=nb(v),low=n!=null&&a.min!==""&&n<=+a.min,ok=deja[a.id]!=null;
+  const row=a=>{const v=draft[a.id]==null?"":draft[a.id],low=basDe(a,v),ok=deja[a.id]!=null,u=uDe(a);
     const info=[grp==="fournisseur"?a.zone:tout?a.fournisseur:"",a.facon==="peser"?"⚖️ peser, en kg":a.facon==="estimer"?"≈ à estimer":a.facon==="presence"?"présent ou absent ?":a.unite&&!/^unit/i.test(a.unite)?a.unite:"",a.cible!==""?"avoir "+a.cible:"",ok?`<b class="okc">✓ compté : ${deja[a.id]}</b>`:a.dernier?`dernier : ${a.dernier.texte||a.dernier.qte} le ${ddmm(a.dernier.date)}`:""].filter(Boolean);
     return `<div class="inv ${low?"low":""} ${ok&&v===""?"vu":""}" data-a="${esc(a.id)}"><div class="t"><div class="a">${esc(a.nom)}</div><div class="b">${info.map(x=>x.startsWith("<b")?x:esc(x)).join(" · ")}</div><div class="b txt">${estTexte(v)?"✎ "+esc(v):""}</div></div>
     ${peut&&a.facon==="presence"?`<div class="step pres"><button data-p="oui" aria-pressed="${v==="oui"}">✓ Là</button><button data-p="non" aria-pressed="${v==="non"}">✕ Manque</button></div>`
-     :peut?`<div class="step"><button data-d="-1" aria-label="Moins">−</button><input inputmode="${clavier}" enterkeyhint="next" maxlength="60" value="${esc(v)}" placeholder="${ok?esc(deja[a.id]):""}" aria-label="Quantité ${esc(a.nom)}"><button data-d="1" aria-label="Plus">+</button></div>`:""}</div>`};
+     :peut?`<div class="step"><input inputmode="${clavier}" enterkeyhint="next" maxlength="12" value="${esc(v)}" placeholder="${ok?esc(deja[a.id]):""}" aria-label="Quantité ${esc(a.nom)}">${a.uniteCmd?`<select class="uq" aria-label="Unité ${esc(a.nom)}"><option value="" ${u===""?"selected":""}>${esc(a.unite||"unités")}</option><option value="cmd" ${u==="cmd"?"selected":""}>${esc(a.uniteCmd)} (×${esc(a.contenance)})</option></select>`:`<span class="uq">${esc(a.facon==="peser"?"kg":a.unite||"unités")}</span>`}</div>`:""}</div>`};
   const p0=fait();
   $("#app").innerHTML=`${header(`<button class="icon" id="iback" aria-label="Retour" style="display:inline-grid;vertical-align:middle;margin-left:-8px">‹</button>${tout?"Tout l'inventaire":esc(nomF)+" · "+JLONG[wday(j)]+" "+ddmm(j)}`,peut?"Compte ce qu'il reste. Laisse vide ce que tu ne comptes pas.":j>t?"Ce jour n'est pas encore arrivé : la liste est là pour voir.":"Ce jour est passé : la liste est là pour voir.")}
   ${fait0?`<div class="card soft small">✓ ${fait0.rien?"Rien à commander, noté":"Inventaire validé"} par ${esc(fait0.par)} à ${fait0.le.slice(11,16)}. Tu peux recompter si besoin.</div>`:""}
   ${tout?"":`<div class="row small" style="margin-bottom:6px"><span class="grow"><b id="ipn">${p0}</b> / ${base.length} comptés</span><b id="ipp">${base.length?Math.round(p0*100/base.length):0} %</b></div><div class="prog" style="margin-bottom:12px"><i id="ipb" style="width:${base.length?Math.round(p0*100/base.length):0}%"></i></div>`}
   ${peut&&!tout&&!fait0?`<button class="btn ghost full" id="irien" style="margin-bottom:10px">✓ Rien à commander (tout est en quantité suffisante)</button>`:""}
-  <div class="chips">${tout?`<button class="chip" data-g="zone" aria-pressed="${grp==="zone"}">Par zone</button><button class="chip" data-g="fournisseur" aria-pressed="${grp==="fournisseur"}">Par fournisseur</button>`:""}${peut?`<button class="chip" id="iclav" title="Pour écrire « 2 et 1 entamé », « 3 cartons »…">${clavier==="text"?"⌨️ Clavier : texte":"🔢 Clavier : chiffres"}</button>`:""}</div>
+  <div class="chips">${tout?`<button class="chip" data-g="zone" aria-pressed="${grp==="zone"}">Par zone</button><button class="chip" data-g="fournisseur" aria-pressed="${grp==="fournisseur"}">Par fournisseur</button>`:""}</div>
   <input id="iq" type="search" placeholder="Chercher un article, une zone…" value="${esc(sub.q||"")}">
   <div id="il">${secs.map(([k,L,apart])=>`<section class="sec"><h2 ${apart?'style="color:var(--bad)"':""}>${esc(k)} <span class="muted small">${L.filter(a=>deja[a.id]!=null).length}/${L.length}</span></h2><div class="list">${L.map(row).join("")}</div></section>`).join("")||`<div class="empty">Aucun article</div>`}</div>
   <div style="height:60px"></div>
@@ -811,23 +825,22 @@ function invListe(r,jour,fid){
   let qt;$("#iq").oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{setSub({q:e.target.value});setTimeout(()=>{const i=$("#iq");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},50)},450)};
   if(!peut)return;
   const ir=$("#irien");if(ir)ir.onclick=()=>rienACommander(r,j,fid);
-  $("#iclav").onclick=()=>{try{localStorage.setItem(INV_KEY+"-clavier",clavier==="text"?"decimal":"text")}catch(e){}go("inventaire")};
   const upd=()=>{$("#ival").textContent=`Valider l'inventaire (${counted()})`;if(!tout&&base.length){const n=fait(),pc=Math.round(n*100/base.length);$("#ipn").textContent=n;$("#ipp").textContent=pc+" %";$("#ipb").style.width=pc+"%"}};
   const il=$("#il");
   entreeSuivante(il,".step input");
   il.addEventListener("click",e=>{const p=e.target.closest("[data-p]");if(p){const row=p.closest("[data-a]"),v=draft[row.dataset.a]===p.dataset.p?"":p.dataset.p;draft[row.dataset.a]=v;save();upd();
       row.querySelectorAll("[data-p]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.p===v)));return}
-    const b=e.target.closest("[data-d]");if(!b)return;const row=b.closest("[data-a]"),inp=row.querySelector("input");const cur=String(inp.value),n=nb(cur);
-    const v=n==null?String(Math.max(0,+b.dataset.d)):cur.replace(/\d+([.,]\d+)?/,String(Math.max(0,Math.round((n+(+b.dataset.d))*100)/100)));inp.value=v;draft[row.dataset.a]=v;save();upd();mark(row)});
-  il.addEventListener("input",e=>{const row=e.target.closest("[data-a]");if(!row)return;draft[row.dataset.a]=e.target.value;save();upd();mark(row)});
-  function mark(row){const a=r.articles.find(x=>x.id===row.dataset.a),v=draft[a.id],n=nb(v);row.classList.toggle("low",n!=null&&a.min!==""&&n<=+a.min);const t=row.querySelector(".txt");if(t)t.textContent=estTexte(v)?"✎ "+v:""}
+    });
+  il.addEventListener("input",e=>{const row=e.target.closest("[data-a]");if(!row||e.target.tagName!=="INPUT")return;const t=e.target,c=t.value.replace(/[^\d.,]/g,"");if(c!==t.value)t.value=c;draft[row.dataset.a]=c;save();upd();mark(row)});
+  il.addEventListener("change",e=>{if(!e.target.matches("select.uq"))return;const row=e.target.closest("[data-a]");unites[row.dataset.a]=e.target.value;save();mark(row)});
+  function mark(row){const a=r.articles.find(x=>x.id===row.dataset.a),v=draft[a.id];row.classList.toggle("low",basDe(a,v));const t=row.querySelector(".txt");if(t)t.textContent=estTexte(v)&&a.seuil!=="absent"?"✎ "+v:""}
   $("#ival").onclick=()=>{
-    const lignes=Object.keys(draft).filter(k=>draft[k]!==""&&draft[k]!=null).map(k=>({articleId:k,qte:draft[k]}));
+    const lignes=Object.keys(draft).filter(k=>draft[k]!==""&&draft[k]!=null).map(k=>{const a=r.articles.find(x=>x.id===k);return{articleId:k,qte:draft[k],unite:a?uDe(a):""}});
     if(!lignes.length){toast(tout?"Compte au moins un article":"Compte au moins un article, ou « Rien à commander »",true);return}
     confirmSheet("Valider l'inventaire ?",plural(lignes.length,"article")+" compté"+(lignes.length>1?"s":"")+(tout?".":` chez ${nomF}`+(j===t?".":" pour "+JLONG[wday(j)]+" "+ddmm(j)+".")),"Valider",async()=>{
       const res=await act(()=>call("inventaireValider",Object.assign({lignes,debutMs:debutMs(),pour:j},tout?{}:{fournisseurId:fid})));
-      draft={};try{localStorage.removeItem(K);localStorage.removeItem(K+"-debut")}catch(e){}
-      open(`<h3>Inventaire enregistré ✓</h3>${res.aCommander.length?`<p class="hint">À commander (David est prévenu) :</p>${res.aCommander.map(f=>`<div class="card"><b>${esc(f.fournisseur)}</b>${f.lignes.map(l=>`<div class="row small"><span class="grow">${esc(l.nom)}</span><span class="muted">${l.stock==="absent"?"manque":"reste "+l.stock}</span><b>+${esc(l.texte||l.qte)}</b></div>`).join("")}</div>`).join("")}`:`<p class="hint">Rien sous le minimum. Merci !</p>`}<button class="btn full" id="iok">OK</button>`,()=>{$("#iok").onclick=()=>{close();sub={vue:tout?t:j};go("inventaire")}});
+      draft={};unites={};try{localStorage.removeItem(K);localStorage.removeItem(K+"-u");localStorage.removeItem(K+"-debut")}catch(e){}
+      open(`<h3>Inventaire enregistré ✓</h3>${res.aCommander.length?`<p class="hint">À commander (David est prévenu) :</p>${res.aCommander.map(f=>`<div class="card"><b>${esc(f.fournisseur)}</b>${f.lignes.map(l=>`<div class="row small"><span class="grow">${esc(l.nom)}</span><span class="muted">${l.stock==="absent"?"manque":"reste "+l.stock}</span><b>+${esc(l.texte||l.qte)}</b></div>`).join("")}</div>`).join("")}`:`<p class="hint">Rien en stock bas. Merci !</p>`}<button class="btn full" id="iok">OK</button>`,()=>{$("#iok").onclick=()=>{close();sub={vue:tout?t:j};go("inventaire")}});
     });
   };
 }
