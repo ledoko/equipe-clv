@@ -2,7 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>html,body{touch-action:pan-x pan-y}@media (max-width:900px){input,select,textarea{font-size:16px!important}}</style>
+<script>/* pas de zoom, ni à deux doigts ni en tapant deux fois : iPhone (Safari ignore user-scalable=no) et Android */
+(function(){var no=function(e){e.preventDefault()};["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,no,{passive:false})});
+document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scale!==undefined&&e.scale!==1))e.preventDefault()},{passive:false});
+document.addEventListener("touchstart",function(e){if(e.touches.length>1)e.preventDefault()},{passive:false});})();</script>
+
 <title>Gestion CLV</title>
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="gestion.webmanifest">
