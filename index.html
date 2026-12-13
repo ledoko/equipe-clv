@@ -1431,8 +1431,5 @@ document.addEventListener("visibilitychange",async()=>{
 })();
 })();
 </script>
-<script>/* toujours la dernière version : si la page en ligne est plus récente que celle du cache, on recharge (une fois) */
-(function(){try{var k="clv-maj-"+location.pathname;fetch(location.pathname+"?maj="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/const APP_VERSION="([^"]+)"/);
-if(m&&m[1]!==APP_VERSION&&sessionStorage.getItem(k)!==m[1]){sessionStorage.setItem(k,m[1]);location.replace(location.pathname+"?v="+encodeURIComponent(m[1])+location.hash)}}).catch(function(){})}catch(e){}})();</script>
 </body>
 </html>
