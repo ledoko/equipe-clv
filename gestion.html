@@ -827,7 +827,7 @@ async function pCommandes(garder){
   }
   const ca=$("#ca");
   if(ca)ca.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const a=art[b.dataset.add],q=b.parentNode.querySelector("input").value.trim();if(!vraieQte(q)){toast("Quantité ?",true);return}
-    const b=(r.besoins||{})[a.id];sauver(c.lignes.concat([{articleId:a.id,nom:a.nom,unite:b&&/^\d+([.,]\d+)?$/.test(q)?b.unite:"",qte:q}]),true)});
+    const be=(r.besoins||{})[a.id];sauver(c.lignes.concat([{articleId:a.id,nom:a.nom,unite:be&&/^\d+([.,]\d+)?$/.test(q)?be.unite:"",qte:q}]),true)});
   const cb=$("#c-bas");if(cb)cb.onclick=()=>{const dans=new Set(c.lignes.map(l=>l.articleId));
     const B=r.besoins||{},add=r.articles.filter(a=>a.fournisseurId===c.fournisseurId&&!dans.has(a.id)&&B[a.id]&&B[a.id].bas)
       .map(a=>({articleId:a.id,nom:a.nom,unite:B[a.id].unite,qte:B[a.id].qte}));
