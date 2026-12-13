@@ -112,6 +112,8 @@ table.t tr.drag-over td{box-shadow:inset 0 2px 0 var(--lagoon)}
 .cell.weekend{background:color-mix(in srgb,var(--soft) 45%,transparent)}
 .sh{width:100%;min-width:0;overflow-wrap:anywhere;border:0;text-align:left;border-radius:8px;padding:5px 7px;background:color-mix(in srgb,var(--c) 22%,var(--surface));border-left:4px solid var(--c);cursor:grab;font-size:.82rem;line-height:1.25}
 .sh b{display:block;font-size:.88rem}
+.reu{border-radius:8px;padding:5px 7px;background:#6d3fb5;color:#fff;font-size:.8rem;border:0;text-align:left;cursor:pointer}.reu.off{background:var(--soft);color:var(--muted);text-decoration:line-through}
+.rlist{display:flex;flex-direction:column;gap:12px}.rcard.off{opacity:.55}.rcard .pres{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}.rcard .pres label{display:flex;gap:5px;align-items:center;font-size:.9rem}
 .sh .pt{display:block;color:var(--ok);font-weight:600}
 .sh .pt.warn{color:var(--warn)}
 .sh .pt.no{color:var(--bad)}
@@ -205,7 +207,7 @@ async function start(){
 }
 
 // ---------- coque : menu à gauche
-const PAGES=[["taches","✅","Tâches"],["planning","📅","Planning"],["commandes","🛒","Commandes"],["articles","📦","Articles"],["fournisseurs","🚚","Fournisseurs"],["remplissage","🧴","Remplissage & mise en place"],["rapports","🧾","Rapports"],["equipe","👥","Équipe"]];
+const PAGES=[["taches","✅","Tâches"],["planning","📅","Planning"],["reunions","👥","Réunions"],["commandes","🛒","Commandes"],["articles","📦","Articles"],["fournisseurs","🚚","Fournisseurs"],["remplissage","🧴","Remplissage & mise en place"],["rapports","🧾","Rapports"],["equipe","👥","Équipe"]];
 function shell(){
   $("#root").innerHTML=`<div class="shell"><aside class="side"><div class="logo"><img src="icon-192.png" alt=""><b>Gestion<br>Café La Victoria</b></div>
   ${PAGES.map(([k,i,l,later])=>`<button class="nav ${later?"later":""}" data-v="${k}" ${view===k?'aria-current="page"':""} ${later?'title="Bientôt"':""}><span>${i}</span>${l}${k==="taches"?'<span class="n" id="nsugg" hidden></span>':""}${later?'<span class="muted small" style="margin-left:auto">bientôt</span>':""}</button>`).join("")}
@@ -213,7 +215,7 @@ function shell(){
   <main class="main" id="main"></main></div>`;
   $("#root").querySelectorAll(".nav:not(.later)").forEach(b=>b.onclick=()=>{view=b.dataset.v;shell()});
   $("#out").onclick=()=>confirmer("Se déconnecter ?","Tu devras retaper ton code.","Se déconnecter",async()=>{try{await call("deconnexion",{token})}catch(e){}logout()});
-  const fn={taches:pTaches,planning:pPlanning,commandes:pCommandes,articles:pArticles,fournisseurs:pFournisseurs,remplissage:pRemplissage,rapports:pRapports,equipe:pEquipe}[view]||pTaches;
+  const fn={taches:pTaches,planning:pPlanning,reunions:pReunions,commandes:pCommandes,articles:pArticles,fournisseurs:pFournisseurs,remplissage:pRemplissage,rapports:pRapports,equipe:pEquipe}[view]||pTaches;
   $("#main").innerHTML=`<div class="spin"></div>`;
   fn().catch(e=>{$("#main").innerHTML=`<div class="card"><b>Oups</b><p class="muted">${esc(e.message)}</p><button class="btn" id="retry">Réessayer</button></div>`;$("#retry").onclick=shell});
 }
@@ -350,9 +352,9 @@ const poste=id=>S.postes.find(p=>p.id===id)||{nom:"",couleur:"#9aa"};
 async function pPlanning(){
   const today=S.now.date;if(!P.lundi)P.lundi=lundiDe(today);
   const l=P.lundi,jours=[0,1,2,3,4,5,6].map(i=>addDays(l,i));
-  let shifts=[],repos=[],pointages=[];
+  let shifts=[],repos=[],pointages=[],reunions=[];
   if(P.type){shifts=(await call("semaineType")).map(t=>Object.assign({},t,{date:jours[(+t.jour||1)-1]}))}
-  else{const w=await call("semaine",{date:l});shifts=w.shifts;repos=w.repos;pointages=w.pointages}
+  else{const w=await call("semaine",{date:l});shifts=w.shifts;repos=w.repos;pointages=w.pointages;reunions=w.reunions||[]}
   const emps=S.employes.filter(e=>e.role!=="test"||shifts.some(s=>s.empId===e.id));
   const titre=P.type?"Semaine type":`Semaine du ${dt(l,{day:"numeric",month:"long"})} au ${dt(jours[6],{day:"numeric",month:"long",year:"numeric"})}`;
   const tot={};shifts.forEach(s=>{tot[s.empId]=(tot[s.empId]||0)+hm2m(s.fin)-hm2m(s.debut)-(+s.pause||0)});
@@ -368,7 +370,8 @@ async function pPlanning(){
     jours.forEach((d,i)=>{
       const sh=shifts.filter(s=>s.empId===e.id&&s.date===d).sort((a,b)=>a.debut<b.debut?-1:1);
       const rp=repos.filter(r=>r.empId===e.id&&r.date===d);
-      cells+=`<div class="cell ${i>=5?"weekend":""}" data-e="${esc(e.id)}" data-d="${d}">${rp.map(r=>`<div class="repos" data-rep="${esc(r.num)}" title="Cliquer pour modifier ou annuler">${esc(r.type)} #${esc(r.num)}</div>`).join("")}${sh.map(chip).join("")}</div>`;
+      const ru=reunions.filter(r=>r.date===d).map(r=>{const st=(r.convoques||{})[e.id]||"oui";return `<div class="reu ${st==="oui"?"":"off"}" data-reu title="Réunion d'équipe : à gérer dans Réunions">👥 ${r.debut}–${r.fin} Réunion${st==="conge"?" (congé)":st==="absent"?" (excusé·e)":""}</div>`}).join("");
+      cells+=`<div class="cell ${i>=5?"weekend":""}" data-e="${esc(e.id)}" data-d="${d}">${ru}${rp.map(r=>`<div class="repos" data-rep="${esc(r.num)}" title="Cliquer pour modifier ou annuler">${esc(r.type)} #${esc(r.num)}</div>`).join("")}${sh.map(chip).join("")}</div>`;
     });
   });
   $("#main").innerHTML=`<div class="top"><h1 class="grow">Planning</h1>
@@ -391,6 +394,7 @@ async function pPlanning(){
       :call("shiftSave",{id:o.id,empId:o.empId,date:o.date,debut:o.debut,fin:o.fin,pause:o.pause,posteId:o.posteId,note:o.note||""})};
   // clic : modifier / ajouter
   $("#main").querySelector(".pgrid").addEventListener("click",e=>{
+    if(e.target.closest("[data-reu]")){view="reunions";shell();return}
     const rp=e.target.closest("[data-rep]");if(rp){annulerAbsence(rp.dataset.rep);return}
     const b=e.target.closest("[data-sid]");if(b){shiftDlg(shifts.find(s=>s.id===b.dataset.sid),pointages,save);return}
     const c=e.target.closest(".cell");if(c){const emp=S.employes.find(x=>x.id===c.dataset.e);shiftDlg({empId:c.dataset.e,date:c.dataset.d,debut:"07:00",fin:"15:00",pause:"0",posteId:emp&&emp.posteId||""},pointages,save)}
@@ -562,6 +566,45 @@ async function pArticles(){
 
 // =====================================================================================  FOURNISSEURS
 const F={q:"",type:"marchandise"};
+// ---------- réunions d'équipe ----------
+const JRS=["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"];
+async function pReunions(){
+  const r=await call("reunionsAdmin"),R=r.regle||{},t=S.now.date;
+  const avenir=r.reunions.filter(x=>x.date>=t),passees=r.reunions.filter(x=>x.date<t).reverse().slice(0,6);
+  const nom=id=>{const e=S.employes.find(x=>x.id===id);return e?e.prenom:"?"};
+  const carte=x=>{const c=Object.entries(x.convoques||{});const passe=x.date<t;
+    return `<div class="card rcard ${x.annulee?"off":""}" data-id="${esc(x.id)}"><div class="row wrap" style="gap:8px;align-items:center">
+      <b class="grow cap">${dt(x.date,{weekday:"long",day:"numeric",month:"long",year:"numeric"})}${x.regle?' <span class="muted small">· rythme</span>':' <span class="muted small">· ajoutée</span>'}${x.annulee?' <span class="pill no">annulée</span>':""}</b>
+      <input type="date" data-k="date" value="${x.date}" style="width:auto" ${passe?"disabled":""}><input type="time" data-k="debut" value="${x.debut}" style="width:auto"><span>→</span><input type="time" data-k="fin" value="${x.fin}" style="width:auto">
+      ${passe?"":`<button class="btn ghost small" data-ann>${x.annulee?"Rétablir":"Annuler la réunion"}</button>`}</div>
+      <label class="f" style="margin-top:8px">Ordre du jour (les employés le voient en touchant la réunion)<textarea data-k="ordre" rows="2" maxlength="1000">${esc(x.ordre||"")}</textarea></label>
+      <div class="muted small">${passe?"Présents (décoche un absent : il n'est pas payé pour la réunion)":"Convoqués (décoche quelqu'un d'excusé : il n'est pas prévenu)"}</div>
+      <div class="pres">${c.map(([id,st])=>`<label title="${st==="conge"?"En congé accepté ce jour-là":""}"><input type="checkbox" data-emp="${esc(id)}" ${st==="oui"?"checked":""} ${st==="conge"?"disabled":""}>${esc(nom(id))}${st==="conge"?' <span class="muted small">(congé)</span>':""}</label>`).join("")}</div></div>`};
+  $("#main").innerHTML=`<div class="top"><h1 class="grow">Réunions d'équipe</h1><button class="btn" id="radd">+ Ajouter une réunion</button></div>
+  <div class="card"><h2>Rythme</h2><div class="row wrap" style="gap:8px;align-items:center">Le
+    <select id="rg-rang" style="width:auto">${["1er","2e","3e","4e"].map((x,i)=>`<option value="${i+1}" ${String(R.rang||"1")===String(i+1)?"selected":""}>${x}</option>`).join("")}</select>
+    <select id="rg-jour" style="width:auto"><option value="">— pas de rythme —</option>${JRS.map((j,i)=>`<option value="${i+1}" ${String(R.jour||"")===String(i+1)?"selected":""}>${j}</option>`).join("")}</select> du mois, à
+    <input id="rg-deb" type="time" value="${esc(R.debut||"15:30")}" style="width:auto"> pendant <input id="rg-dur" type="number" min="15" max="240" step="15" value="${esc(R.duree||"60")}" style="width:80px"> min
+    <button class="btn small" id="rg-ok">Enregistrer</button></div>
+    <p class="muted small">Obligatoire pour tous les employés actifs, sauf congé accepté. Elle s'affiche dans leur planning ; ils sont prévenus 7 jours avant (9 h), la veille (18 h) et 1 h avant. Elle compte comme du temps de travail : par le pointage s'ils travaillent ce jour-là, sinon la durée de la réunion est ajoutée à leurs heures.</p></div>
+  <h2>À venir</h2><div class="rlist">${avenir.map(carte).join("")||`<p class="muted">Aucune réunion prévue.</p>`}</div>
+  ${passees.length?`<h2 style="margin-top:20px">Passées</h2><div class="rlist">${passees.map(carte).join("")}</div>`:""}`;
+  $("#rg-ok").onclick=async()=>{await act(()=>call("reunionRegleSave",{jour:$("#rg-jour").value,rang:$("#rg-rang").value,debut:$("#rg-deb").value,duree:$("#rg-dur").value}),"Rythme enregistré");pReunions()};
+  $("#radd").onclick=()=>dialog(`<h3>Ajouter une réunion</h3><div class="g2"><label class="f">Date<input id="ra-d" type="date" min="${t}"></label><label class="f">Début<input id="ra-h" type="time" value="${esc(R.debut||"15:30")}"></label></div>
+    <label class="f">Durée (min)<input id="ra-u" type="number" min="15" max="240" step="15" value="${esc(R.duree||"60")}"></label><label class="f">Ordre du jour (facultatif)<textarea id="ra-o" rows="3" maxlength="1000"></textarea></label>
+    <p class="muted small">Toute l'équipe est prévenue tout de suite sur son téléphone.</p><div class="acts"><button class="btn ghost" data-x>Annuler</button><button class="btn" data-y>Ajouter</button></div>`,(d,close)=>{
+      d.querySelector("[data-x]").onclick=close;
+      d.querySelector("[data-y]").onclick=async()=>{const h=d.querySelector("#ra-h").value,u=+d.querySelector("#ra-u").value||60;const f=hm2m(h)+u;
+        try{await call("reunionSave",{date:d.querySelector("#ra-d").value,debut:h,fin:String(Math.floor(f/60)).padStart(2,"0")+":"+String(f%60).padStart(2,"0"),ordre:d.querySelector("#ra-o").value});toast("Réunion ajoutée, équipe prévenue");close();pReunions()}catch(e){toast(e.message,true)}};
+    });
+  $("#main").querySelectorAll(".rcard").forEach(card=>{
+    const id=card.dataset.id,x=r.reunions.find(y=>y.id===id);
+    const save=async(patch,msg)=>{try{await call("reunionSave",Object.assign({id},patch));toast(msg||"✓ Enregistré");pReunions()}catch(e){toast(e.message,true);pReunions()}};
+    card.querySelectorAll("[data-k]").forEach(i=>i.addEventListener("change",()=>{const k=i.dataset.k;if(k==="ordre")save({ordre:i.value});else save({[k]:i.value},k==="ordre"?"":"✓ Enregistré, convoqués prévenus")}));
+    card.querySelectorAll("[data-emp]").forEach(i=>i.addEventListener("change",()=>save({absents:[...card.querySelectorAll("[data-emp]:not(:checked):not(:disabled)")].map(c=>c.dataset.emp)})));
+    const a=card.querySelector("[data-ann]");if(a)a.onclick=()=>x.annulee?save({annulee:false},"Réunion rétablie, équipe prévenue"):confirmer("Annuler la réunion ?","Les convoqués sont prévenus sur leur téléphone.","Annuler la réunion",()=>save({annulee:true},"Réunion annulée, équipe prévenue"));
+  });
+}
 async function pFournisseurs(){
   const r=await call("fournisseursAdmin");
   const fr={};r.frequences.forEach(x=>fr[x.fournisseurId]=x);
