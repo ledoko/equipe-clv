@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>html,body{touch-action:pan-x pan-y}@media (max-width:900px){input,select,textarea{font-size:16px!important}}</style>
+<script>const GVER="2026-12-14a";</script>
 <script>/* pas de zoom, ni à deux doigts ni en tapant deux fois : iPhone (Safari ignore user-scalable=no) et Android */
 (function(){var no=function(e){e.preventDefault()};["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,no,{passive:false})});
 document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scale!==undefined&&e.scale!==1))e.preventDefault()},{passive:false});
@@ -1012,5 +1013,8 @@ async function pEquipe(){
 })();
 })();
 </script>
+<script>/* toujours la dernière version : si la page en ligne est plus récente que celle du cache, on recharge (une fois) */
+(function(){try{var k="clv-maj-"+location.pathname;fetch(location.pathname+"?maj="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/const GVER="([^"]+)"/);
+if(m&&m[1]!==GVER&&sessionStorage.getItem(k)!==m[1]){sessionStorage.setItem(k,m[1]);location.replace(location.pathname+"?v="+encodeURIComponent(m[1])+location.hash)}}).catch(function(){})}catch(e){}})();</script>
 </body>
 </html>
