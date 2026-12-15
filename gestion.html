@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>html,body{touch-action:pan-x pan-y}@media (max-width:900px){input,select,textarea{font-size:16px!important}}</style>
-<script>const GVER="2026-12-14a";</script>
+<script>const GVER="2026-12-15a";</script>
 <script>/* pas de zoom, ni à deux doigts ni en tapant deux fois : iPhone (Safari ignore user-scalable=no) et Android */
 (function(){var no=function(e){e.preventDefault()};["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,no,{passive:false})});
 document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scale!==undefined&&e.scale!==1))e.preventDefault()},{passive:false});
@@ -749,7 +749,7 @@ async function pCommandes(garder){
       </tbody></table></div>
       <datalist id="dl-uc">${[...new Set(["Cartons","Paquets","kg","bottes","Unités"].concat(r.commandes.flatMap(x=>x.lignes.map(l=>l.unite)).filter(u=>u&&u!=="g")))].map(u=>`<option value="${esc(u)}">`).join("")}</datalist>
       <div class="row wrap" style="gap:8px;margin-top:14px">
-        ${edit&&c.fournisseurId==="f_lavictoria"?`<button class="btn ghost" id="c-eta" title="Recalcule les grammes des thés en vrac d'après la dernière pesée (boîte ≈ 100 g, 250 g par boîte, par 50 g)">⚖️ Étalonner</button><button class="btn" id="c-shop" title="Crée un brouillon de commande Shopify au nom de SUNSHINE COFFEE (rien n'est facturé)">🛍️ Préparer dans Shopify</button>`:""}${edit?`<button class="btn${c.fournisseurId==="f_lavictoria"?" ghost":""}" id="c-mail">${f.canal==="whatsapp"?"🟢 Préparer le WhatsApp":f.canal==="sms"?"💬 Préparer le SMS":"✉️ Préparer l'email"}</button><button class="btn ghost" id="c-copy">Copier le texte</button><button class="btn sun" id="c-env">Marquer envoyée</button><button class="btn ghost" id="c-sup" style="margin-left:auto">Supprimer</button>`
+        ${edit&&/^f_lavictoria/.test(c.fournisseurId)?`<button class="btn ghost" id="c-eta" title="Recalcule les grammes des thés en vrac d'après la dernière pesée (boîte ≈ 100 g, 250 g par boîte, par 50 g)">⚖️ Étalonner</button><button class="btn" id="c-shop" title="Crée un brouillon de commande Shopify au nom de SUNSHINE COFFEE (rien n'est facturé)">🛍️ Préparer dans Shopify</button>`:""}${edit?`<button class="btn${/^f_lavictoria/.test(c.fournisseurId)?" ghost":""}" id="c-mail">${f.canal==="whatsapp"?"🟢 Préparer le WhatsApp":f.canal==="sms"?"💬 Préparer le SMS":"✉️ Préparer l'email"}</button><button class="btn ghost" id="c-copy">Copier le texte</button><button class="btn sun" id="c-env">Marquer envoyée</button><button class="btn ghost" id="c-sup" style="margin-left:auto">Supprimer</button>`
         :c.statut==="envoyee"?`<button class="btn" id="c-rec">Marquer reçue</button><button class="btn ghost" id="c-copy">Copier le texte</button><button class="btn ghost" id="c-back">Remettre « à passer »</button>`
         :`<button class="btn ghost" id="c-copy">Copier le texte</button>`}
       </div></div>
