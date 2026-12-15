@@ -265,7 +265,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-14a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-15a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -413,7 +413,7 @@ function tabs(){
   if(S.reglages.inventaire)t.push(["inventaire","📦","Inventaire"]);
   t.push(["mep","🔪","Mise en place"]);
   if(isAdmin())t.push(["gerer","⚙️","Gérer"]);
-  const actif=k=>view===k||(view==="repos"&&k==="planning");
+  const actif=k=>view===k||(view==="repos"&&k==="planning")||(view==="menu"&&k==="accueil");
   $("#tabsIn").innerHTML=t.map(([k,i,l])=>`<button class="tab" data-v="${k}" ${actif(k)?'aria-current="page"':""}><i>${i}</i>${l}${k==="planning"&&S.attente?`<span class="dot">${S.attente}</span>`:""}</button>`).join("");
   $("#tabs").hidden=false;
 }
@@ -425,7 +425,7 @@ function go(v,s){
   const r=$("#root"), cle=v+"|"+(sub?JSON.stringify(sub):"")+"|"+S.me.id+(vueEmp?"|emp":""), vues=mem.vues||(mem.vues={}), vu=vues[cle];
   r.innerHTML=vu?`<div class="app stale" id="app">${vu}</div>`:`<div class="app" id="app"><div class="spin"></div></div>`;
   const tour=go.tour=(go.tour||0)+1;
-  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,gerer:vGerer}[v]||vAccueil;
+  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,menu:vMenu,gerer:vGerer}[v]||vAccueil;
   fn().then(()=>{
     if(go.tour!==tour||view!==v)return;
     const app=$("#app");if(!app)return;
@@ -438,6 +438,112 @@ function header(title,subtitle,right){
 }
 function bindOut(){const vd=$("#vuedavid");if(vd)vd.onclick=()=>setVueEmp(false);const b=$("#out");if(b)b.onclick=()=>confirmSheet("Changer de personne ?","Tu devras retaper ton code.","Se déconnecter",async()=>{try{const sb=await pushSub();if(sb)await call("desabonner",{endpoint:sb.endpoint})}catch(e){}try{await call("deconnexion",{token})}catch(e){}logout()})}
 async function week(l,force){if(force||!cache.weeks[l])cache.weeks[l]=await call("semaine",{date:l});return cache.weeks[l]}
+
+// ---------- menu (lecture seule) ----------
+// Recopié des panneaux Canva « New Menu Board 90L x 138H » (nourriture) et « New Menu Board 180 X 138CM » (boissons), validé par David le 15/12/2026.
+// [nom, prix, description] ; prix = nombre, ou [[format, prix], …]
+const FORMULE_MENU="Formule : boisson + dessert, café OFFERT";
+const MENU=[
+  {g:"Manger",t:"Salades",e:"🥗",f:FORMULE_MENU,l:[
+    ["Petite",1450,"1 base, 2 garnitures, 1 sauce, 1 fromage et 1 condiment (protéine +350 F)"],
+    ["Moyenne",1950,"1 base, 3 garnitures, 1 sauce, 2 protéines ou fromages et 2 condiments"],
+    ["Grande",2500,"1 base, 4 garnitures, 1 sauce, 3 protéines ou fromages et 2 condiments"]]},
+  {g:"Manger",t:"Sandwichs",e:"🥪",f:FORMULE_MENU,l:[
+    ["Sandwich",[["demi",950],["entier",1500]],"1 sauce, 2 garnitures, 1 protéine, 1 fromage et 1 condiment"],
+    ["Panini",[["demi",1100],["entier",1800]],"1 sauce, 1 garniture, 1 protéine, 2 fromages et 1 condiment"],
+    ["Croque-monsieur",1150,"Pain carré, jambon blanc, parmesan, cheddar, servi avec une sauce moutarde miel"],
+    ["Tuna Melt",1250,"Pain carré, rillette de thon maison, cheddar"]],
+    s:[["Salade de 3 crudités et 1 condiment",900],["Protéine",350],["Fromage",300],["Garniture",200],["Condiment",150],["Saumon",450],["Saumon fumé",800]],
+    n:"Les suppléments et la salade de 3 crudités sont exclus de la formule."},
+  {g:"Manger",t:"Croffles salés",e:"🧇",f:FORMULE_MENU,l:[
+    ["Egg",1300,"Croffle, bacon, 2 œufs au plat et sauce césar"],
+    ["Cheese",1300,"Croffle, œuf au plat, sauce césar et pesto, et nuage de parmesan"],
+    ["Avocado Bacon",1450,"Croffle, bacon, guacamole, œuf au plat et sauce césar"],
+    ["Scramble Croffle",1600,"Croffle, 2 œufs brouillés, bacon, guacamole et sauce césar"],
+    ["Avocado Saumon",1900,"Croffle, saumon fumé, guacamole, œuf au plat et sauce césar"]],
+    s:[["Salade de 3 crudités, 1 sauce et 1 condiment",800]],n:"Peut être choisi pour la formule brunch."},
+  {g:"Manger",t:"Croffles sucrés",e:"🍫",l:[
+    ["Croffle",800,"Sucre, miel, pâte à tartiner ou caramel beurre salé"],
+    ["Croffle Gourmand",1200,"Croffle, pâte à tartiner, Kinder Bueno et chantilly maison"],
+    ["Croffle Banane",1300,"Croffle, pâte à tartiner, banane et chantilly maison"],
+    ["Croffle Cacahuète",1400,"Croffle, banane, beurre de cacahuète, cacahuète, miel et fleur de sel"],
+    ["Croffle Banoffee",1450,"Croffle, caramel beurre salé maison, banane, chantilly et crumble spéculoos"]]},
+  {g:"Manger",t:"Brunch",e:"🍳",f:"Formule brunch : brunch + boisson + jus d’orange, et viennoiserie, scone ou cookie OFFERT (jusqu’à 450 F)",l:[
+    ["Tartines",700,"Une demi-baguette, confiture, pâte à tartiner et beurre"],
+    ["2 œufs, tartines",950,"Au plat, retournés ou brouillés, 1/3 de baguette et du beurre"],
+    ["Granola Bowl",1700,"Yaourt, granola maison, salade de fruits frais, miel et menthe"],
+    ["Overnight Bowl",1700,"Avoine de nuit, chia pudding, salade de fruits frais, miel et menthe"],
+    ["Açaï Bowl",1800,"Açaï, chia pudding, coco râpé, kiwi et granola maison"]],
+    s:[["Œuf",200],["Bacon",300],["Guacamole",400],["Saumon fumé",800],["Bol de fruits",900]],n:"Un croffle salé peut être choisi pour la formule brunch."},
+  {g:"Boire",t:"Jus d’orange",e:"🍊",l:[["Jus d’orange",[["petit, 200 ml",500],["grand, 360 ml",950]],"Oranges fraîchement pressées"]]},
+  {g:"Boire",t:"Café",e:"☕",x:1,l:[
+    ["Espresso",350],["Allongé",350],["Double espresso",450],
+    ["Macchiato",[["espresso",400],["allongé",450]],"Espresso, noisette de lait"],
+    ["Flat White",500,"Double espresso, mousse de lait"],
+    ["Cappuccino",550,"Double espresso, mousse de lait"],
+    ["Latte",600,"Double espresso, mousse de lait"],
+    ["Latte Beurre Salé",650,"Double espresso, mousse de lait, caramel beurre salé maison"],
+    ["Mocaccino",700,"Double espresso, mousse de lait, ganache maison"],
+    ["Chocolat chaud",[["petit",450],["grand",750]],"Mousse de lait, ganache maison"],
+    ["Cold Brew",500],
+    ["Latte Glacé",600,"Cold brew 2/3, lait 1/3"],
+    ["Latte Salé Glacé",750,"Double espresso, lait, caramel beurre salé maison"],
+    ["Mocaccino Glacé",850,"Double espresso, ganache maison, mousse de lait"]]},
+  {g:"Boire",t:"Thé",e:"🍵",x:1,l:[
+    ["Thé",500,"Thé vert, thé noir, rooïbos ou infusion"],
+    ["Chaï Latte",550,"Chaï maison, quatre épices, lait"],
+    ["Lait d’Or",550,"Chaï maison, curcuma, gingembre, poivre, lait"],
+    ["Dirty Chaï",600,"Chaï latte, double espresso"],
+    ["Thé Glacé Maison",600,"Thé glacé du jour"],
+    ["Chaï Latte Glacé",650,"Chaï maison, quatre épices, lait"],
+    ["Lait d’Or Glacé",650,"Chaï maison, curcuma, gingembre, poivre, lait"]]},
+  {g:"Boire",t:"Matcha",e:"🌿",x:1,n:"Matcha bio Uji, Kyoto, Japon.",l:[
+    ["Matcha Latte",900,"Matcha bio, mousse de lait"],
+    ["Matcha Beurre Salé",1100,"Matcha bio, mousse de lait, caramel beurre salé maison"],
+    ["Matcha Latte Glacé",1000,"Matcha bio, mousse de lait"],
+    ["Matcha Beurre Salé Glacé",1200,"Matcha bio, lait, caramel beurre salé maison"],
+    ["Matcha Fraise",1250,"Matcha bio, lait, coulis fraise, sirop de vanille"],
+    ["Matcha Banane",1350,"Matcha bio, lait, coulis banane maison"],
+    ["Matcha Cloud",1350,"Matcha foam maison, eau de coco"]]},
+  {g:"Boire",t:"Ube",e:"🟣",x:1,l:[
+    ["Ube Latte",650,"Ube bio, mousse de lait, sirop vanille"],
+    ["Ube Glacé",750,"Ube bio, mousse de lait, sirop vanille"],
+    ["Ube Cloud",1100,"Ube foam, eau de coco"]]},
+  {g:"Boire",t:"Smoothies",e:"🥤",l:[
+    ["Popeye",1150,"Épinards, kiwi, pomme verte, spiruline, jus de pomme"],
+    ["Bain de Soleil",1200,"Mangue, ananas, banane, gingembre, miel et jus d’orange"],
+    ["Berry Mauve",1300,"Blueberry bio, fraise, banane, yaourt, lait d’avoine, miel"]],
+    s:[["Spiruline, collagène ou protéine (30 g)",350]]},
+  {g:"Boire",t:"Milkshakes",e:"🍦",l:[
+    ["Frappuccino",1200,"Glace au café, lait, chantilly"],
+    ["Vanille",1200,"Glace à la vanille, lait, chantilly"],
+    ["Chocolat",1200,"Glace au chocolat, lait, chantilly"]]},
+  {g:"Boire",t:"Suppléments boissons",e:"➕",l:[
+    ["Lait avoine, amande ou soja","+100"],["Miel, ou sirop de canne, vanille, noisette ou caramel","+100"],["Décaféiné","+10"]]}
+];
+const fMenu=n=>String(n).replace(/(\d)(\d{3})$/,"$1 $2")+" F";
+function menuHtml(q,g){
+  const plat=s=>String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/œ/gi,"oe").replace(/’/g,"'").toLowerCase(), mots=plat(q||"").split(/\s+/).filter(Boolean);
+  const va=(sec,i)=>{const t=plat(sec.t+" "+i[0]+" "+(i[2]||""));return mots.every(m=>t.includes(m))};
+  const prix=p=>Array.isArray(p)?p.map(([f,n])=>`<div><span class="small muted">${esc(f)}</span> <b>${fMenu(n)}</b></div>`).join(""):`<b>${fMenu(p)}</b>`;
+  return MENU.filter(s=>mots.length||!g||s.g===g).map(s=>{
+    const L=s.l.filter(i=>va(s,i)), sup=(s.s||[]).filter(i=>va(s,["supplement "+i[0]]));if(!L.length&&!sup.length)return "";
+    return `<section class="sec"><h2>${s.e} ${esc(s.t)}</h2>${s.f&&L.length?`<div class="card soft small"><b>${esc(s.f)}</b></div>`:""}
+    <div class="list">${L.map(i=>`<div class="item"><div class="t"><div class="a">${esc(i[0])}</div>${i[2]?`<div class="b">${esc(i[2])}</div>`:""}</div><div class="num" style="text-align:right;white-space:nowrap">${prix(i[1])}</div></div>`).join("")}${sup.map(i=>`<div class="item"><div class="t small">➕ ${esc(i[0])}</div><b class="num small" style="white-space:nowrap">+${fMenu(i[1])}</b></div>`).join("")}</div>
+    ${s.n&&L.length?`<p class="hint">${esc(s.n)}</p>`:""}</section>`}).join("")||`<div class="empty">Rien au menu avec ce mot.</div>`;
+}
+async function vMenu(){
+  let g=(sub&&sub.g)||"Manger",q="";
+  $("#app").innerHTML=`${header(`<button class="icon" id="mnback" aria-label="Retour" style="display:inline-grid;vertical-align:middle;margin-left:-8px">‹</button>Le menu`)}
+  <input id="mnq" type="search" enterkeyhint="search" autocomplete="off" placeholder="🔍 Chercher un plat, une boisson, un ingrédient…">
+  <div class="chips">${["Manger","Boire"].map(x=>`<button class="chip" data-mg="${x}" aria-pressed="${x===g}">${x==="Manger"?"🍽️ Manger":"☕ Boire"}</button>`).join("")}</div>
+  <div id="mnl" style="display:flex;flex-direction:column;gap:18px"></div>`;
+  const draw=()=>{$("#mnl").innerHTML=menuHtml(q,g);$("#app").querySelectorAll("[data-mg]").forEach(b=>b.setAttribute("aria-pressed",String(!q.trim()&&b.dataset.mg===g)))};
+  draw();bindOut();
+  $("#mnback").onclick=()=>go("accueil",null);
+  $("#mnq").oninput=e=>{q=e.target.value;draw()};
+  $("#app").querySelectorAll("[data-mg]").forEach(b=>b.onclick=()=>{g=b.dataset.mg;q="";$("#mnq").value="";draw()});
+}
 
 // ---------- accueil ----------
 async function vAccueil(){
@@ -464,6 +570,7 @@ async function vAccueil(){
   ${hero}
   ${alertes}
   <section class="card" id="tsum"><div class="sechead"><h2>Tâches du jour</h2><small id="tcount">…</small></div><div class="prog"><i id="tprog" style="width:0%"></i></div><button class="btn ghost" id="gotasks">Voir les tâches</button></section>
+  <button class="btn ghost full" id="gomenu">📖 Le menu et les prix</button>
   ${reus.map(r=>`<button class="reu" data-reu="${esc(r.id)}" style="margin-bottom:10px"><div class="h">👥 Réunion d'équipe obligatoire</div><div class="p cap">${r.date===t?"Aujourd'hui":jourLong(r.date)} · ${r.debut}–${r.fin}${r.ordre?" · 📝 ordre du jour":""}</div></button>`).join("")}
   <section class="sec"><div class="sechead"><h2>Mes prochains postes</h2></div>
   <div class="list">${prochains.length?prochains.map(s=>`<div class="item"><span style="width:6px;align-self:stretch;border-radius:3px;background:${esc(poste(s.posteId).couleur)}"></span><div class="t"><div class="a cap">${jourLong(s.date)}</div><div class="b">${s.debut}–${s.fin} · ${esc(poste(s.posteId).nom)}</div></div></div>`).join(""):`<div class="empty">Rien de prévu dans les 2 semaines.</div>`}</div></section>
@@ -481,6 +588,7 @@ async function vAccueil(){
   });
   notifCard();
   $("#gotasks").onclick=()=>go("taches");
+  $("#gomenu").onclick=()=>go("menu",null);
   $("#install").onclick=()=>installSheet();
   const ih=$("#inappHow");if(ih)ih.onclick=()=>installSheet();
   call("taches",{date:t}).then(r=>{if(view!=="accueil"||!$("#tcount"))return;const tl=r.taches.filter(x=>!(vueEmp&&x.qui==="Gérance")),n=tl.length,f=tl.filter(x=>x.fait).length;$("#tcount").textContent=f+" / "+n+" faites";$("#tprog").style.width=(n?f/n*100:0)+"%"}).catch(()=>{});
