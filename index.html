@@ -265,7 +265,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-15a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-16a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -931,10 +931,10 @@ function invListe(r,jour,fid){
   const secs=[...new Set(avec.map(cle))].sort((x,y)=>x.localeCompare(y,"fr")).map(k=>[k,avec.filter(a=>cle(a)===k)]);
   if(sans.length)secs.push(["Sans fournisseur",sans,true]);
   const row=a=>{const v=draft[a.id]==null?"":draft[a.id],low=basDe(a,v),ok=deja[a.id]!=null,u=uDe(a);
-    const info=[grp==="fournisseur"?a.zone:tout?a.fournisseur:"",a.facon==="peser"?"⚖️ peser, en kg":a.facon==="estimer"?"≈ à estimer":a.facon==="presence"?"présent ou absent ?":a.unite&&!/^unit/i.test(a.unite)?a.unite:"",a.cible!==""?"avoir "+a.cible:"",ok?`<b class="okc">✓ compté : ${deja[a.id]}</b>`:a.dernier?`dernier : ${a.dernier.texte||a.dernier.qte} le ${ddmm(a.dernier.date)}`:""].filter(Boolean);
+    const info=[grp==="fournisseur"?a.zone:tout?a.fournisseur:"",a.facon==="peser"?"⚖️ peser, en "+(a.unite==="g"?"grammes":"kg"):a.facon==="estimer"?"≈ à estimer":a.facon==="presence"?"présent ou absent ?":a.unite&&!/^unit/i.test(a.unite)?a.unite:"",a.cible!==""?"avoir "+a.cible:"",ok?`<b class="okc">✓ compté : ${deja[a.id]}</b>`:a.dernier?`dernier : ${a.dernier.texte||a.dernier.qte+(a.facon==="peser"&&a.unite==="g"?" g":"")} le ${ddmm(a.dernier.date)}`:""].filter(Boolean);
     return `<div class="inv ${low?"low":""} ${ok&&v===""?"vu":""}" data-a="${esc(a.id)}"><div class="t"><div class="a">${esc(a.nom)}</div><div class="b">${info.map(x=>x.startsWith("<b")?x:esc(x)).join(" · ")}</div><div class="b txt">${estTexte(v)?"✎ "+esc(v):""}</div></div>
     ${peut&&a.facon==="presence"?`<div class="step pres"><button data-p="oui" aria-pressed="${v==="oui"}">✓ Là</button><button data-p="non" aria-pressed="${v==="non"}">✕ Manque</button></div>`
-     :peut?`<div class="step"><input inputmode="${clavier}" enterkeyhint="next" maxlength="12" value="${esc(v)}" placeholder="${ok?esc(deja[a.id]):""}" aria-label="Quantité ${esc(a.nom)}">${a.uniteCmd?`<select class="uq" aria-label="Unité ${esc(a.nom)}"><option value="" ${u===""?"selected":""}>${esc(a.unite||"unités")}</option><option value="cmd" ${u==="cmd"?"selected":""}>${esc(a.uniteCmd)} (×${esc(a.contenance)})</option></select>`:`<span class="uq">${esc(a.facon==="peser"?"kg":a.unite||"unités")}</span>`}</div>`:""}</div>`};
+     :peut?`<div class="step"><input inputmode="${clavier}" enterkeyhint="next" maxlength="12" value="${esc(v)}" placeholder="${ok?esc(deja[a.id]):""}" aria-label="Quantité ${esc(a.nom)}">${a.uniteCmd?`<select class="uq" aria-label="Unité ${esc(a.nom)}"><option value="" ${u===""?"selected":""}>${esc(a.unite||"unités")}</option><option value="cmd" ${u==="cmd"?"selected":""}>${esc(a.uniteCmd)} (×${esc(a.contenance)})</option></select>`:`<span class="uq">${esc(a.facon==="peser"?(a.unite==="g"?"g":"kg"):a.unite||"unités")}</span>`}</div>`:""}</div>`};
   const p0=fait();
   $("#app").innerHTML=`${header(`<button class="icon" id="iback" aria-label="Retour" style="display:inline-grid;vertical-align:middle;margin-left:-8px">‹</button>${tout?"Tout l'inventaire":esc(nomF)+" · "+JLONG[wday(j)]+" "+ddmm(j)}`,peut?"Compte ce qu'il reste. Laisse vide ce que tu ne comptes pas.":j>t?"Ce jour n'est pas encore arrivé : la liste est là pour voir.":"Ce jour est passé : la liste est là pour voir.")}
   ${fait0?`<div class="card soft small">✓ ${fait0.rien?"Rien à commander, noté":"Inventaire validé"} par ${esc(fait0.par)} à ${fait0.le.slice(11,16)}. Tu peux recompter si besoin.</div>`:""}
@@ -967,7 +967,7 @@ function invListe(r,jour,fid){
     confirmSheet("Valider l'inventaire ?",plural(lignes.length,"article")+" compté"+(lignes.length>1?"s":"")+(tout?".":` chez ${nomF}`+(j===t?".":" pour "+JLONG[wday(j)]+" "+ddmm(j)+".")),"Valider",async()=>{
       const res=await act(()=>call("inventaireValider",Object.assign({lignes,debutMs:debutMs(),pour:j},tout?{}:{fournisseurId:fid})));
       draft={};unites={};try{localStorage.removeItem(K);localStorage.removeItem(K+"-u");localStorage.removeItem(K+"-debut")}catch(e){}
-      open(`<h3>Inventaire enregistré ✓</h3>${res.aCommander.length?`<p class="hint">À commander (David est prévenu) :</p>${res.aCommander.map(f=>`<div class="card"><b>${esc(f.fournisseur)}</b>${f.lignes.map(l=>`<div class="row small"><span class="grow">${esc(l.nom)}</span><span class="muted">${l.stock==="absent"?"manque":"reste "+l.stock}</span><b>+${esc(l.texte||l.qte)}</b></div>`).join("")}</div>`).join("")}`:`<p class="hint">Rien en stock bas. Merci !</p>`}<button class="btn full" id="iok">OK</button>`,()=>{$("#iok").onclick=()=>{close();sub={vue:tout?t:j};go("inventaire")}});
+      open(`<h3>Inventaire enregistré ✓</h3>${res.aCommander.length?`<p class="hint">À commander (David est prévenu) :</p>${res.aCommander.map(f=>`<div class="card"><b>${esc(f.fournisseur)}</b>${f.lignes.map(l=>`<div class="row small"><span class="grow">${esc(l.nom)}</span><span class="muted">${l.stock==="absent"?"manque":"reste "+l.stock+((r.articles.find(x=>x.id===l.articleId)||{}).unite==="g"?" g":"")}</span><b>+${esc(l.texte||l.qte)}</b></div>`).join("")}</div>`).join("")}`:`<p class="hint">Rien en stock bas. Merci !</p>`}<button class="btn full" id="iok">OK</button>`,()=>{$("#iok").onclick=()=>{close();sub={vue:tout?t:j};go("inventaire")}});
     });
   };
 }
@@ -1179,8 +1179,8 @@ async function gArticles(){
     open(`<h3>${a.id?"Modifier l'article":"Nouvel article"}</h3>
     <label class="f">Nom<input id="a-n" value="${esc(a.nom||"")}"></label>
     <label class="f">Fournisseur<select id="a-f"><option value="">—</option>${r.fournisseurs.filter(f=>f.type!=="frais").sort((x,y)=>x.nom<y.nom?-1:1).map(f=>`<option value="${esc(f.id)}" ${f.id===a.fournisseurId?"selected":""}>${esc(f.nom)}</option>`).join("")}</select></label>
-    <div class="grid2"><label class="f">Zone<input id="a-z" list="zl" value="${esc(a.zone||"")}"><datalist id="zl">${zones.map(z=>`<option value="${esc(z)}">`).join("")}</datalist></label><label class="f">Façon de compter<select id="a-fa">${[["compter","Compter"],["peser","Peser (kg)"],["estimer","Estimer"],["presence","Présent / absent"]].map(([k,l])=>`<option value="${k}" ${(a.facon||"compter")===k?"selected":""}>${l}</option>`).join("")}</select></label></div>
-    <label class="f">Unité de comptage<input id="a-u" value="${esc(a.unite||"")}" placeholder="boules, sachets… (kg si on pèse)"></label>
+    <div class="grid2"><label class="f">Zone<input id="a-z" list="zl" value="${esc(a.zone||"")}"><datalist id="zl">${zones.map(z=>`<option value="${esc(z)}">`).join("")}</datalist></label><label class="f">Façon de compter<select id="a-fa">${[["compter","Compter"],["gramme","Peser (g)"],["peser","Peser (kg)"],["estimer","Estimer"],["presence","Présent / absent"]].map(([k,l])=>`<option value="${k}" ${(a.facon==="peser"&&a.unite==="g"?"gramme":a.facon||"compter")===k?"selected":""}>${l}</option>`).join("")}</select></label></div>
+    <label class="f">Unité de comptage<input id="a-u" value="${esc(a.unite||"")}" placeholder="boules, sachets… (kg ou g si on pèse)"></label>
     <div class="grid2"><label class="f">Unité de commande<input id="a-uc" value="${esc(a.uniteCmd||"")}" placeholder="vide = juste le chiffre"></label><label class="f">Contenance<input id="a-co" inputmode="decimal" value="${esc(a.contenance||"")}" placeholder="ex. 12 par carton"></label></div>
     <div class="grid2"><label class="f">Mini (commander si ≤)<input id="a-min" inputmode="decimal" value="${esc(a.min||"")}"></label><label class="f">Cible (remplir jusqu'à)<input id="a-c" inputmode="decimal" value="${esc(a.cible||"")}"></label></div>
     ${a.note?`<p class="hint">${esc(a.note)}</p>`:""}

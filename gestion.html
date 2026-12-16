@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>html,body{touch-action:pan-x pan-y}@media (max-width:900px){input,select,textarea{font-size:16px!important}}</style>
-<script>const GVER="2026-12-15a";</script>
+<script>const GVER="2026-12-16a";</script>
 <script>/* pas de zoom, ni à deux doigts ni en tapant deux fois : iPhone (Safari ignore user-scalable=no) et Android */
 (function(){var no=function(e){e.preventDefault()};["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,no,{passive:false})});
 document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scale!==undefined&&e.scale!==1))e.preventDefault()},{passive:false});
@@ -472,7 +472,8 @@ function telecharger(nom,lignes){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=nom;document.body.appendChild(a);a.click();a.remove();
 }
 // façon de compter à l'inventaire (GLOSSARY.md)
-const FACONS=[["compter","Compter"],["peser","Peser (kg)"],["estimer","Estimer"],["presence","Présent / absent"]];
+const FACONS=[["compter","Compter"],["gramme","Peser (g)"],["peser","Peser (kg)"],["estimer","Estimer"],["presence","Présent / absent"]];
+const faconDe=a=>a.facon==="peser"&&a.unite==="g"?"gramme":a.facon||"compter";
 const faconSel=(v,vide)=>`${vide?`<option value="">${vide}</option>`:""}${FACONS.map(([k,l])=>`<option value="${k}" ${v===k?"selected":""}>${l}</option>`).join("")}`;
 async function pArticles(){
   const r=await call("articlesAdmin");
@@ -499,8 +500,8 @@ async function pArticles(){
       <td><select data-f="fournisseurId" data-lazy>${fUn(a.fournisseurId)}</select></td>
       <td><input data-f="sku" value="${esc(a.sku||"")}" placeholder="—" title="Code article du fournisseur, ajouté dans le mail de commande"></td>
       <td><input data-f="zone" value="${esc(a.zone)}" list="dl-zones" title="${esc(a.zone)}"></td>
-      <td><select data-f="facon">${faconSel(a.facon||"compter")}</select></td>
-      <td>${a.facon==="peser"?`<span class="muted small">kg</span>`:a.facon==="presence"?`<span class="muted small">—</span>`:`<textarea data-auto data-f="unite" rows="1" list="dl-unites" placeholder="boules, sachets…">${esc(a.unite)}</textarea>`}</td>
+      <td><select data-f="facon">${faconSel(faconDe(a))}</select></td>
+      <td>${a.facon==="peser"?`<span class="muted small">${a.unite==="g"?"g":"kg"}</span>`:a.facon==="presence"?`<span class="muted small">—</span>`:`<textarea data-auto data-f="unite" rows="1" list="dl-unites" placeholder="boules, sachets…">${esc(a.unite)}</textarea>`}</td>
       <td><input data-f="min" value="${esc(a.min)}" inputmode="decimal" placeholder="—" title="Commander si le stock est à ce niveau ou en dessous (en unité de comptage)"></td>
       <td><input data-f="cible" value="${esc(a.cible)}" inputmode="decimal" placeholder="—" title="Quantité à avoir après la commande (en unité de comptage)"></td>
       <td><input data-f="uniteCmd" value="${esc(a.uniteCmd||"")}" list="dl-ucmd" placeholder="juste le chiffre" title="Ce qui suit le chiffre dans le message au fournisseur ; vide = juste le chiffre"></td>
@@ -562,7 +563,7 @@ async function pArticles(){
     <div class="g2"><label class="f">Unité de commande<input id="n-uc" list="dl-ucmd" placeholder="vide = juste le chiffre"></label><label class="f">Contenance<input id="n-co" inputmode="decimal" placeholder="ex. 12 par carton"></label></div>
     <div class="acts"><button class="btn ghost" data-x>Annuler</button><button class="btn" data-y>Ajouter</button></div>`,(d,close)=>{d.querySelector("#n-n").focus();d.querySelector("[data-x]").onclick=close;
     d.querySelector("[data-y]").onclick=async()=>{try{await call("articleSave",{nom:d.querySelector("#n-n").value.trim(),fournisseurId:d.querySelector("#n-f").value,zone:d.querySelector("#n-z").value.trim(),facon:d.querySelector("#n-fa").value,unite:d.querySelector("#n-u").value.trim(),min:d.querySelector("#n-mi").value.trim(),cible:d.querySelector("#n-ci").value.trim(),uniteCmd:d.querySelector("#n-uc").value.trim(),contenance:d.querySelector("#n-co").value.trim(),actif:"oui"});toast("Article ajouté");close();reload()}catch(e){toast(e.message,true)}}});
-  $("#csv").onclick=()=>telecharger("Articles CLV.csv",[["Article","Fournisseur","SKU","Zone","Façon de compter","Unité de comptage","Mini","Cible","Unité de commande","Contenance","Jours","Note","Actif"],...vis.map(a=>[a.nom,fo[a.fournisseurId]||"",a.sku||"",a.zone,(FACONS.find(x=>x[0]===(a.facon||"compter"))||[])[1]||"",a.unite,a.min,a.cible,a.uniteCmd||"",a.contenance||"",String(a.jours||"").split(",").filter(Boolean).map(j=>JOURS[j-1]).join(" "),a.note,a.actif])]);
+  $("#csv").onclick=()=>telecharger("Articles CLV.csv",[["Article","Fournisseur","SKU","Zone","Façon de compter","Unité de comptage","Mini","Cible","Unité de commande","Contenance","Jours","Note","Actif"],...vis.map(a=>[a.nom,fo[a.fournisseurId]||"",a.sku||"",a.zone,(FACONS.find(x=>x[0]===faconDe(a))||[])[1]||"",a.unite,a.min,a.cible,a.uniteCmd||"",a.contenance||"",String(a.jours||"").split(",").filter(Boolean).map(j=>JOURS[j-1]).join(" "),a.note,a.actif])]);
 }
 
 // =====================================================================================  FOURNISSEURS
@@ -720,7 +721,7 @@ async function pCommandes(garder){
   if(!cmds.some(c=>c.id===CM.sel))CM.sel=(cmds[0]||{}).id||"";
   const c=cmds.find(x=>x.id===CM.sel);
   const dd=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}`:"";
-  const stockTxt=id=>st[id]?`${esc(st[id].texte||st[id].qte)} <span class="muted small">le ${dd(st[id].date)}</span>`:`<span class="muted small">jamais compté</span>`;
+  const stockTxt=id=>st[id]?`${esc(st[id].texte||st[id].qte)}${!st[id].texte&&art[id]&&art[id].facon==="peser"?art[id].unite==="g"?" g":" kg":""} <span class="muted small">le ${dd(st[id].date)}</span>`:`<span class="muted small">jamais compté</span>`;
   const carte=x=>{const [k,l]=ST[x.statut]||["",x.statut];return `<button class="card cmdc ${x.id===CM.sel?"sel":""}" data-c="${esc(x.id)}"><div class="row"><b class="grow">${esc(fo(x.fournisseurId).nom)}</b><span class="pill ${k}">${l}${x.statut==="envoyee"?" "+dd(x.envoyeeLe):x.statut==="recue"?" "+dd(x.recueLe):""}</span></div><div class="small muted">${x.lignes.length} ligne${x.lignes.length>1?"s":""} · créée le ${dd(x.creeLe)}</div></button>`};
   const retard=(r.frequences||[]).filter(f=>f.retard);
   let droite=`<div class="card"><p class="muted">Aucune commande. Crée-en une avec « + Nouvelle commande ».</p></div>`;
