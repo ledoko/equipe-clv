@@ -265,7 +265,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-16a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-18a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -413,7 +413,7 @@ function tabs(){
   if(S.reglages.inventaire)t.push(["inventaire","📦","Inventaire"]);
   t.push(["mep","🔪","Mise en place"]);
   if(isAdmin())t.push(["gerer","⚙️","Gérer"]);
-  const actif=k=>view===k||(view==="repos"&&k==="planning")||(view==="menu"&&k==="accueil");
+  const actif=k=>view===k||(view==="repos"&&k==="planning")||((view==="menu"||view==="resa")&&k==="accueil");
   $("#tabsIn").innerHTML=t.map(([k,i,l])=>`<button class="tab" data-v="${k}" ${actif(k)?'aria-current="page"':""}><i>${i}</i>${l}${k==="planning"&&S.attente?`<span class="dot">${S.attente}</span>`:""}</button>`).join("");
   $("#tabs").hidden=false;
 }
@@ -425,7 +425,7 @@ function go(v,s){
   const r=$("#root"), cle=v+"|"+(sub?JSON.stringify(sub):"")+"|"+S.me.id+(vueEmp?"|emp":""), vues=mem.vues||(mem.vues={}), vu=vues[cle];
   r.innerHTML=vu?`<div class="app stale" id="app">${vu}</div>`:`<div class="app" id="app"><div class="spin"></div></div>`;
   const tour=go.tour=(go.tour||0)+1;
-  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,menu:vMenu,gerer:vGerer}[v]||vAccueil;
+  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,menu:vMenu,resa:vResa,gerer:vGerer}[v]||vAccueil;
   fn().then(()=>{
     if(go.tour!==tour||view!==v)return;
     const app=$("#app");if(!app)return;
@@ -548,12 +548,13 @@ async function vMenu(){
 // ---------- accueil ----------
 async function vAccueil(){
   const l=lundiDe(today());
-  const [w,w2,al,dem]=await Promise.all([week(l,true),week(addDays(l,7)),isAdmin()?call("alertes"):Promise.resolve(null),call("demandes")]);
+  const [w,w2,al,dem,resas]=await Promise.all([week(l,true),week(addDays(l,7)),isAdmin()?call("alertes"):Promise.resolve(null),call("demandes"),call("reservations").catch(()=>null)]);
   S.attente=isAdmin()?dem.filter(d=>d.statut==="attente").length:0; tabs();
   const me=S.me.id, t=today();
   const mesShifts=w.shifts.filter(s=>s.empId===me&&s.date===t);
   const repos=w.repos.find(r=>r.empId===me&&r.date===t);
   const p=w.pointages.find(x=>x.empId===me&&x.date===t);
+  const resJ=(resas||[]).filter(r=>r.date===t), gatP=(resas||[]).filter(r=>r.type==="gateau"&&r.date>t&&r.date<=addDays(t,2));
   const prochains=[...w.shifts,...w2.shifts].filter(s=>s.empId===me&&s.date>t).sort((a,b)=>(a.date+a.debut)<(b.date+b.debut)?-1:1).slice(0,6);
   const reus=[...(w.reunions||[]),...(w2.reunions||[])].filter(r=>r.date>=t&&(r.moi||(r.convoques||{})[me])==="oui");
   const shiftTxt=mesShifts.length?mesShifts.map(s=>`${s.debut}–${s.fin} · ${esc(poste(s.posteId).nom)}${+s.pause?` · pause ${s.pause} min`:""}`).join("<br>"):(repos?`Repos (demande #${repos.num})`:"Pas de poste prévu aujourd'hui");
@@ -568,6 +569,7 @@ async function vAccueil(){
   ${IN_APP?`<section class="inapp"><p><b>Ouvre l'appli dans ton vrai navigateur</b></p><p>Tu es dans le navigateur d'une autre appli : ta connexion risque de ne pas être gardée.</p><button class="btn small" id="inappHow">Comment faire ?</button></section>`:""}
   <div id="notiftop"></div>
   ${hero}
+  ${resas?`<section class="sec"><div class="sechead"><h2>🍽 Réservations</h2></div><div class="list">${resJ.map(r=>resaItem(r)).join("")+gatP.map(r=>resaItem(r,true)).join("")||`<div class="empty">Rien pour aujourd'hui.</div>`}</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn grow" id="resnew">+ Noter</button><button class="btn ghost grow" id="resall">Toutes${resas.length>resJ.length?` (${resas.length-resJ.length} à venir)`:""}</button></div></section>`:""}
   ${alertes}
   <section class="card" id="tsum"><div class="sechead"><h2>Tâches du jour</h2><small id="tcount">…</small></div><div class="prog"><i id="tprog" style="width:0%"></i></div><button class="btn ghost" id="gotasks">Voir les tâches</button></section>
   <button class="btn ghost full" id="gomenu">📖 Le menu et les prix</button>
@@ -588,10 +590,51 @@ async function vAccueil(){
   });
   notifCard();
   $("#gotasks").onclick=()=>go("taches");
+  if(resas){const ap=()=>go("accueil");bindResa(resas,ap);$("#resnew").onclick=()=>resaSheet(null,ap);$("#resall").onclick=()=>go("resa",null)}
   $("#gomenu").onclick=()=>go("menu",null);
   $("#install").onclick=()=>installSheet();
   const ih=$("#inappHow");if(ih)ih.onclick=()=>installSheet();
   call("taches",{date:t}).then(r=>{if(view!=="accueil"||!$("#tcount"))return;const tl=r.taches.filter(x=>!(vueEmp&&x.qui==="Gérance")),n=tl.length,f=tl.filter(x=>x.fait).length;$("#tcount").textContent=f+" / "+n+" faites";$("#tprog").style.width=(n?f/n*100:0)+"%"}).catch(()=>{});
+}
+
+// ---------- réservations ----------
+const hT=t=>t.replace(":","h");
+// Propositions seulement : on peut écrire autre chose
+const GATEAUX=["Cheesecake citron","Cheesecake chocolat","Tiramisu","Brownie","Banana bread"];
+const resaQuoi=r=>r.type==="gateau"?r.personnes+" × "+r.produit:plural(+r.personnes,"personne");
+function resaItem(r,jour){return `<button class="item" data-res="${esc(r.id)}"><span class="num" style="font-weight:700;min-width:52px">${hT(r.heure)}</span><div class="t"><div class="a">${r.type==="gateau"?`🍰 ${esc(resaQuoi(r))}`:`${esc(r.nom)} · ${resaQuoi(r)}`}</div>${jour||r.type==="gateau"||r.note?`<div class="b">${[jour?jourLong(r.date):"",r.type==="gateau"?esc(r.nom):"",esc(r.note||"")].filter(Boolean).join(" · ")}</div>`:""}</div></button>`}
+function bindResa(L,apres){$("#app").querySelectorAll("[data-res]").forEach(b=>b.onclick=()=>resaSheet(L.find(r=>r.id===b.dataset.res),apres))}
+async function vResa(){
+  const L=await call("reservations"),t=today(),jours=[...new Set(L.map(r=>r.date))];
+  $("#app").innerHTML=`${header("Réservations")}
+  <button class="btn full" id="resplus">+ Noter une réservation</button>
+  ${jours.map(d=>{const J=L.filter(r=>r.date===d),n=J.reduce((a,r)=>a+(r.type==="gateau"?0:+r.personnes),0);return `<section class="sec"><div class="sechead"><h2 class="cap">${d===t?"Aujourd'hui":jourLong(d)}</h2><small>${n?plural(n,"personne"):""}</small></div><div class="list">${J.map(r=>resaItem(r)).join("")}</div></section>`}).join("")||`<div class="empty">Aucune réservation à venir.</div>`}
+  <button class="btn ghost full" id="resret">‹ Accueil</button>`;
+  bindOut();
+  const apres=()=>go("resa",null);
+  $("#resplus").onclick=()=>resaSheet(null,apres);
+  $("#resret").onclick=()=>go("accueil",null);
+  bindResa(L,apres);
+}
+function resaSheet(r,apres,type,deja){ // deja : ce qui est déjà rempli quand on passe de Table à Gâteau
+  const x=r||{date:today(),heure:"",nom:"",personnes:type==="gateau"?"1":"",telephone:"",note:"",type:type||"",produit:"",...deja}, gat=x.type==="gateau";
+  open(`<h3>${r?(gat?"🍰 Gâteau réservé":"Réservation"):"Noter une réservation"}</h3>
+  ${r?"":`<div class="chips"><button class="chip" data-rt="" aria-pressed="${!gat}">🍽 Table</button><button class="chip" data-rt="gateau" aria-pressed="${gat}">🍰 Gâteau</button></div>`}
+  ${gat?`<div class="grid3" style="grid-template-columns:2fr 1fr"><label class="f">Gâteau<input id="rs-g" maxlength="80" autocomplete="off" list="rs-gl" value="${esc(x.produit)}"></label><label class="f">Quantité<input id="rs-p" type="number" inputmode="numeric" min="1" max="200" value="${esc(x.personnes)}"></label></div><datalist id="rs-gl">${GATEAUX.map(g=>`<option value="${g}">`).join("")}</datalist><p class="hint" style="margin:0">Quand le client vient le chercher :</p>`:""}
+  <div class="grid3" style="grid-template-columns:1fr 1fr"><label class="f">Jour<input id="rs-d" type="date" min="${today()}" value="${esc(x.date)}"></label><label class="f">Heure<input id="rs-h" type="time" value="${esc(x.heure)}"></label></div>
+  <div class="grid3" style="grid-template-columns:${gat?"1fr":"2fr 1fr"}"><label class="f">${gat?"Nom du client":"Nom"}<input id="rs-n" maxlength="60" autocomplete="off" value="${esc(x.nom)}"></label>${gat?"":`<label class="f">Personnes<input id="rs-p" type="number" inputmode="numeric" min="1" max="200" value="${esc(x.personnes)}"></label>`}</div>
+  <label class="f">Téléphone (si besoin)<input id="rs-t" type="tel" maxlength="30" autocomplete="off" value="${esc(x.telephone)}"></label>
+  <label class="f">Note (si besoin)<input id="rs-o" maxlength="200" placeholder="${gat?"Ex. : 8 parts, « Joyeux anniversaire Léa », déjà payé":"Ex. : en terrasse, anniversaire, chaise bébé"}" value="${esc(x.note)}"></label>
+  ${r&&r.par?`<p class="hint">Notée par ${esc(r.par)}</p>`:""}
+  ${r&&r.telephone?`<a class="btn ghost full" style="text-align:center;text-decoration:none" href="tel:${esc(r.telephone.replace(/[^+\d]/g,""))}">📞 Appeler</a>`:""}
+  <p class="err" id="rs-err" hidden></p>
+  <div class="actions">${r?`<button class="btn bad" id="rs-x">Supprimer</button>`:""}<button class="btn" id="rs-ok">Enregistrer</button></div>`,()=>{
+    $("#sheet").querySelectorAll("[data-rt]").forEach(b=>b.onclick=()=>{if(b.dataset.rt!==x.type)resaSheet(null,apres,b.dataset.rt,{date:$("#rs-d").value,heure:$("#rs-h").value,nom:$("#rs-n").value,telephone:$("#rs-t").value,note:$("#rs-o").value})});
+    $("#rs-ok").onclick=async()=>{const b=$("#rs-ok");b.disabled=true;
+      try{await call("reservationSave",{id:r&&r.id,type:x.type,produit:gat?$("#rs-g").value:"",date:$("#rs-d").value,heure:$("#rs-h").value,nom:$("#rs-n").value,personnes:$("#rs-p").value,telephone:$("#rs-t").value,note:$("#rs-o").value});toast("Réservation enregistrée");apres()}
+      catch(e){b.disabled=false;const m=$("#rs-err");m.hidden=false;m.textContent=e.message}};
+    const dx=$("#rs-x");if(dx)dx.onclick=()=>confirmSheet("Supprimer cette réservation ?",x.nom+", "+resaQuoi(x)+", "+jourLong(x.date)+" à "+hT(x.heure)+".","Supprimer",async()=>{await act(()=>call("reservationAnnuler",{id:r.id}),"Réservation supprimée");apres()});
+  });
 }
 
 // ---------- planning ----------
