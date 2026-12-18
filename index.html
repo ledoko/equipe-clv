@@ -265,7 +265,7 @@ input,select,textarea,.linkrow input{font-size:16px}
 
 <script>
 (function(){
-const APP_VERSION="2026-12-18a";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
+const APP_VERSION="2026-12-18b";   // à changer à chaque mise à jour (affiché en bas de l'écran Gérer)
 const TOKEN_KEY="equipe-clv-token", INV_KEY="equipe-clv-inventaire";
 const UA=navigator.userAgent||"";
 const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -413,7 +413,7 @@ function tabs(){
   if(S.reglages.inventaire)t.push(["inventaire","📦","Inventaire"]);
   t.push(["mep","🔪","Mise en place"]);
   if(isAdmin())t.push(["gerer","⚙️","Gérer"]);
-  const actif=k=>view===k||(view==="repos"&&k==="planning")||((view==="menu"||view==="resa")&&k==="accueil");
+  const actif=k=>view===k||(view==="repos"&&k==="planning")||((view==="menu"||view==="resa"||view==="navires")&&k==="accueil");
   $("#tabsIn").innerHTML=t.map(([k,i,l])=>`<button class="tab" data-v="${k}" ${actif(k)?'aria-current="page"':""}><i>${i}</i>${l}${k==="planning"&&S.attente?`<span class="dot">${S.attente}</span>`:""}</button>`).join("");
   $("#tabs").hidden=false;
 }
@@ -425,7 +425,7 @@ function go(v,s){
   const r=$("#root"), cle=v+"|"+(sub?JSON.stringify(sub):"")+"|"+S.me.id+(vueEmp?"|emp":""), vues=mem.vues||(mem.vues={}), vu=vues[cle];
   r.innerHTML=vu?`<div class="app stale" id="app">${vu}</div>`:`<div class="app" id="app"><div class="spin"></div></div>`;
   const tour=go.tour=(go.tour||0)+1;
-  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,menu:vMenu,resa:vResa,gerer:vGerer}[v]||vAccueil;
+  const fn={accueil:vAccueil,planning:vPlanning,taches:vTaches,inventaire:vInventaire,repos:vRepos,mep:vMep,menu:vMenu,resa:vResa,navires:vNavires,gerer:vGerer}[v]||vAccueil;
   fn().then(()=>{
     if(go.tour!==tour||view!==v)return;
     const app=$("#app");if(!app)return;
@@ -548,7 +548,7 @@ async function vMenu(){
 // ---------- accueil ----------
 async function vAccueil(){
   const l=lundiDe(today());
-  const [w,w2,al,dem,resas]=await Promise.all([week(l,true),week(addDays(l,7)),isAdmin()?call("alertes"):Promise.resolve(null),call("demandes"),call("reservations").catch(()=>null)]);
+  const [w,w2,al,dem,resas,navs]=await Promise.all([week(l,true),week(addDays(l,7)),isAdmin()?call("alertes"):Promise.resolve(null),call("demandes"),call("reservations").catch(()=>null),call("navires").catch(()=>null)]);
   S.attente=isAdmin()?dem.filter(d=>d.statut==="attente").length:0; tabs();
   const me=S.me.id, t=today();
   const mesShifts=w.shifts.filter(s=>s.empId===me&&s.date===t);
@@ -570,6 +570,7 @@ async function vAccueil(){
   <div id="notiftop"></div>
   ${hero}
   ${resas?`<section class="sec"><div class="sechead"><h2>🍽 Réservations</h2></div><div class="list">${resJ.map(r=>resaItem(r)).join("")+gatP.map(r=>resaItem(r,true)).join("")||`<div class="empty">Rien pour aujourd'hui.</div>`}</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn grow" id="resnew">+ Noter</button><button class="btn ghost grow" id="resall">Toutes${resas.length>resJ.length?` (${resas.length-resJ.length} à venir)`:""}</button></div></section>`:""}
+  ${navs&&navs.length?`<section class="sec"><div class="sechead"><h2>🚢 Navires</h2></div><div class="list">${naviresProches(navs).map(n=>navireItem(n,true)).join("")}</div><button class="btn ghost full" id="navall" style="margin-top:8px">Tout le planning des navires</button></section>`:""}
   ${alertes}
   <section class="card" id="tsum"><div class="sechead"><h2>Tâches du jour</h2><small id="tcount">…</small></div><div class="prog"><i id="tprog" style="width:0%"></i></div><button class="btn ghost" id="gotasks">Voir les tâches</button></section>
   <button class="btn ghost full" id="gomenu">📖 Le menu et les prix</button>
@@ -591,12 +592,26 @@ async function vAccueil(){
   notifCard();
   $("#gotasks").onclick=()=>go("taches");
   if(resas){const ap=()=>go("accueil");bindResa(resas,ap);$("#resnew").onclick=()=>resaSheet(null,ap);$("#resall").onclick=()=>go("resa",null)}
+  if($("#navall"))$("#navall").onclick=()=>go("navires",null);
   $("#gomenu").onclick=()=>go("menu",null);
   $("#install").onclick=()=>installSheet();
   const ih=$("#inappHow");if(ih)ih.onclick=()=>installSheet();
   call("taches",{date:t}).then(r=>{if(view!=="accueil"||!$("#tcount"))return;const tl=r.taches.filter(x=>!(vueEmp&&x.qui==="Gérance")),n=tl.length,f=tl.filter(x=>x.fait).length;$("#tcount").textContent=f+" / "+n+" faites";$("#tprog").style.width=(n?f/n*100:0)+"%"}).catch(()=>{});
 }
 
+// ---------- navires (paquebots, infos de la CCI) ----------
+// accueil : ceux d'aujourd'hui et des 3 jours suivants ; sinon le prochain
+const naviresProches=L=>{const p=L.filter(n=>n.date<=addDays(today(),3));return p.length?p:L.slice(0,1)};
+function navireItem(n,jour){const h=(a,b)=>a&&b?`${hT(a)} à ${hT(b)}`:a?`dès ${hT(a)}`:b?`jusqu'à ${hT(b)}`:"";
+  return `<div class="item"><div class="t"><div class="a">${esc(n.nom)}${n.passagers?` · ${(+n.passagers).toLocaleString("fr-FR")} passagers`:""}</div>${jour?`<div class="b cap">${n.date<=today()?"Aujourd'hui":jourLong(n.date)}</div>`:""}<div class="b">${[n.fin?`À quai ${h(n.arrivee,"")}, départ ${jourLong(n.fin)}${n.depart?` à ${hT(n.depart)}`:""}`:h(n.arrivee,n.depart)&&`À quai ${h(n.arrivee,n.depart)}`,h(n.gareDebut,n.gareFin)&&`Gare maritime ${h(n.gareDebut,n.gareFin)}`].filter(Boolean).join("<br>")}</div></div>${n.confirme?`<span class="pill ok">Confirmé</span>`:""}</div>`}
+async function vNavires(){
+  const L=await call("navires"),mois=[...new Set(L.map(n=>n.date.slice(0,7)))],nm=m=>new Date(m+"-15T00:00:00Z").toLocaleDateString("fr-FR",{month:"long",year:"numeric",timeZone:"UTC"});
+  $("#app").innerHTML=`${header("Navires")}
+  <p class="hint">Planning de la gare maritime (CCI). « Confirmé » : la CCI a envoyé les horaires définitifs, quelques jours avant.</p>
+  ${mois.map(m=>{const J=L.filter(n=>n.date.startsWith(m));return `<section class="sec"><div class="sechead"><h2 class="cap">${nm(m)}</h2><small>${plural(J.length,"navire")}</small></div><div class="list">${J.map(n=>navireItem(n,true)).join("")}</div></section>`}).join("")||`<div class="empty">Aucun navire prévu.</div>`}
+  <button class="btn ghost full" id="navret">‹ Accueil</button>`;
+  bindOut();$("#navret").onclick=()=>go("accueil",null);
+}
 // ---------- réservations ----------
 const hT=t=>t.replace(":","h");
 // Propositions seulement : on peut écrire autre chose
